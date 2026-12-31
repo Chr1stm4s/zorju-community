@@ -9,17 +9,34 @@ import engine,maker,motion
 auto='--auto' in sys.argv
 shots=base/'build'/('making' if '--local' in sys.argv else 'making-fixture')
 if auto:shots=base/'build'/('living' if '--local' in sys.argv else 'using-fixture')
-if '--local' in sys.argv:shots=base/'build'/('auto819' if auto else 'studio819')
+if '--local' in sys.argv:shots=base/'build'/('auto820' if auto else 'studio820')
+if '--repair' in sys.argv:shots=base/'build'/'grip820'
 shots.mkdir(parents=True,exist_ok=True)
-def example_motion(model,name,parts,*args):
+def example_motion(model,name,parts,*args,feedback=''):
+    if '--verify' in sys.argv:
+        # Demand a grip on the low support first. On receiving feedback, touch
+        # the exposed sphere instead. Rendering, collision checks and IPC are real.
+        target=1 if feedback else 0
+        frames=[dict(ms=650,left=[target,0,0,0],right=[target,0,0,0],
+                     body=[10,i,5],look=[14,i]) for i in (-5,0,5)]
+        keys=[dict(ms=650,rotation=[0,i,0],shift=[0,0,0],glow=25,hue=175) for i in (12,24,36)]
+        if not feedback:keys[0]['shift'][1]=-22
+        return motion.validate(dict(action='จับหมุน',description='ขยับมือ',support='floor',cycles=1,
+                               frames=frames,tracks=[dict(part=target,pivot=[0,0,0],keys=keys)]),len(parts))
     frames=[dict(ms=950,left=[-i*9,3,0],right=[i*9,12,-3],body=[3*i,8,15],
                  look=[4,5],spin=i*25,lift=i*2,glow=22*i,hue=70*i) for i in range(4)]
     return motion.validate(dict(action='หมุนปุ่ม',description='หมุนปุ่มปรับแสง',support='floor',
         part=1,axis='z',cycles=2,frames=frames),len(parts))
 with tempfile.TemporaryDirectory() as directory,sync_playwright() as api,contextlib.ExitStack() as cleanup:
     if '--local' not in sys.argv:cleanup.enter_context(patch.object(motion,'compose',side_effect=example_motion))
+    if '--verify' in sys.argv:
+        import rehearsal
+        assert '--local' not in sys.argv
+        cleanup.enter_context(patch.object(rehearsal,'see',return_value=None))
     events=[]
-    def emit(event,**data):events.append(dict(event=event,**data))
+    def emit(event,**data):
+        if event in ('motionProgress','decorStatus'):print(event,data,flush=True)
+        events.append(dict(event=event,**data))
     office=engine.Office(Path(directory),emit)
     cleanup.callback(office.db.close)
     office.available=['qwen3.5:9b']
@@ -43,8 +60,13 @@ with tempfile.TemporaryDirectory() as directory,sync_playwright() as api,context
         while events:page.evaluate('e=>window.receive({data:e})',events.pop(0))
     def command(m):
         op=m['op']
+        if op=='motionResult' and m.get('result'):
+            from base64 import b64decode
+            result=m['result']
+            (shots/(m['token']+'.jpg')).write_bytes(b64decode(result['image']))
+            print('trial', {k:v for k,v in result.items() if k!='image'},flush=True)
         if op in ('hello','refresh'):office.state()
-        elif op.startswith('decor') or op=='objectUse':office.dispatch(m)
+        elif op.startswith('decor') or op in ('objectUse','motionResult'):office.dispatch(m)
         elif op in ('animateObject','makeObject','storeObject','setDesk','layoutSave','dropObject'):office.dispatch(m)
         drain()
     page.expose_function('submitNative',command)
@@ -74,10 +96,33 @@ with tempfile.TemporaryDirectory() as directory,sync_playwright() as api,context
                 dict(shape='cylinder',size=[10,32,10],center=[0,16,0],color='#c58c4a',tilt=0),
                 dict(shape='sphere',size=[24,21,24],center=[0,42,0],color='#fbcb65',tilt=0)]))
         page.add_init_script("const periodic=window.setInterval;window.setInterval=(fn,ms,...args)=>periodic(fn,ms===45000?1500:ms,...args)")
+    if '--repair' in sys.argv:
+        source=Path(sys.argv[sys.argv.index('--repair')+1])
+        original=json.loads(source.read_text(encoding='utf8'))
+        office.set('objects',{'art1':original})
     page.goto('https://office.zorju.invalid/')
+    if '--repair' in sys.argv:
+        page.click('#settings')
+        page.click('#openMaker')
+        page.click('#testMotion')
+        end=time.time()+1200
+        while time.time()<end:
+            page.wait_for_timeout(120)
+            drain()
+            if page.is_visible('#trialView') and not (shots/'trial.png').exists():shot('trial')
+            if not page.is_disabled('#testMotion'):break
+        item=office.get('objects')['art1']
+        if item['motion']['id']==original['motion']['id']:raise AssertionError(page.inner_text('#makeStatus'))
+        report=item['motion']['review']
+        print('passed',item['motion']['action'],report,flush=True)
+        assert report['frames']>0 and not errors
+        (shots/'repaired.json').write_text(json.dumps(item),encoding='utf8')
+        shot('rehearsed')
+        browser.close()
+        sys.exit(0)
     if auto:
         # Let the real browser timer initiate a proposal without any owner action.
-        end=time.time()+660
+        end=time.time()+1500
         while not office.get('floorPlan') and time.time()<end:
             page.wait_for_timeout(200)
             drain()
@@ -95,7 +140,8 @@ with tempfile.TemporaryDirectory() as directory,sync_playwright() as api,context
             shot(action)
             print('interaction OK',action,flush=True)
         assert item['use']=='motion'
-        if '--local' in sys.argv:assert item['motion'].get('version')==2
+        if '--verify' in sys.argv:assert item['motion']['review']['attempts']==2
+        if '--local' in sys.argv:assert item['motion']['review']['frames']>0
         if '--local' in sys.argv:(shots/'item.json').write_text(json.dumps(item),encoding='utf8')
         print('clip',item['motion']['action'],item['motion']['support'],len(item['motion']['frames']),flush=True)
         visit(item['use'])
@@ -134,7 +180,7 @@ with tempfile.TemporaryDirectory() as directory,sync_playwright() as api,context
         if '--local' not in sys.argv:
             old=item['motion']['id']
             page.click('#composeMotion')
-            for n in range(15):
+            for n in range(100):
                 page.wait_for_timeout(100)
                 drain()
                 if office.get('objects')[key]['motion']['id']!=old:break

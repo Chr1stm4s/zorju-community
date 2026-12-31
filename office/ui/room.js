@@ -238,7 +238,7 @@ export function nameOffice(value,force=false){
  if(!content)redraw(null);
 }
 document.fonts.ready.then(()=>nameOffice(officeName,true));
-function person(p,i,look,name,preview=false,traits=null){
+export function person(p,i,look,name,preview=false,traits=null){
  const style=traits||outfit(i,look),cut=style.hair,hat=style.accessory;
  const skin=skinTones[style.skin],hair=hairColors[style.tint],shirt=hues[look%8];
  const node=group(p,0,0,5.5),body=group(node,0,.89,0),head=group(body,0,.93,0),arms=[],legs=[],eyes=[];
@@ -619,7 +619,7 @@ export function sampleMotion(spec,actor){
  preview.add(item);
  item.position.x=-gap/2;rig.node.position.set(gap/2,0,0);
  if(!sit)item.rotation.y=pi/2-angle;
- rig.node.rotation.y=sit?-.15:-pi/2;
+ rig.node.rotation.y=sit?0:-pi/2;
  const width=Math.max(2.3,gap+size.x/2+.7);
  preview.scale.setScalar(Math.min(.937,3.05/width,2.51/size.y));
  preview.userData.size=new V(width,2.28,2);
@@ -709,6 +709,11 @@ function interact(a,visit,moving,t){
  }
  if(use==='motion'){
   const clip=visit.part.spec.motion;
+  // Settle on the rehearsed transform before the first reach.
+  if(clip.review){
+   a.node.position.set(visit.dest.x,0,visit.dest.z);
+   a.node.rotation.y=visit.dest.r
+  }
   label.dataset.frame=perform(a,visit.part.item,clip,elapsed);
   if(t>a.until){
    const text=a.name+' · '+clip.action;

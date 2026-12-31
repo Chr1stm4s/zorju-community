@@ -34,7 +34,7 @@ def propose(model,context,existing):
     request=dict(model=model,stream=False,think=False,keep_alive='2m',format=PLAN,
                  options=dict(num_ctx=3072,num_predict=600,temperature=.75),
                  messages=[dict(role='system',content=PROMPT),dict(role='user',content=json.dumps(context,ensure_ascii=False))])
-    result=work.api(work.OLLAMA+'/api/chat',request,timeout=90)
+    result=work.api(work.OLLAMA+'/api/chat',request,timeout=360)
     plan=json.loads(result['message']['content'])
     if not isinstance(plan,dict) or set(plan)!=set(FIELDS):raise ValueError()
     if plan['use'] in existing or plan['zone'] not in ZONES:raise ValueError()
@@ -117,6 +117,12 @@ class Habitat:
                 clip=motion.compose(model,kind+' '+plan['brief'],parts,plan['use'],available)
                 item=dict(parts=parts,name=kind,use='motion',motion=clip,size='medium',designer=actor['name'],
                           reason=plan['reason'],zone=plan['zone'])
+                def progress(note):
+                    with o.lock:
+                        if self.current(token):
+                            self.note=actor['name']+' · '+note
+                            o.emit('decorStatus',**self.status())
+                item['motion']=o.studio.review(model,item,actor,plan['use'],available,progress)
                 with o.lock:
                     if self.running!=token:return
                     if not self.current(token):return self.finish('',60)

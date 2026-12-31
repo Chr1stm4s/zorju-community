@@ -36,6 +36,25 @@ function compile(clip){
  cache.set(clip,timeline);return timeline
 }
 export const duration=clip=>compile(clip).total/1000+1.2;
+// Include exact beats, independent part endpoints, a repeat seam and the release.
+// Long cycles use stratified samples instead of tying up the UI for playback time.
+export function trialTimes(clip){
+ const {actor,joints,length,total}=compile(clip),end=total+700;
+ const marks=new Set([-500,0,total,end]);
+ const add=(time)=>marks.add(Math.min(end,time));
+ for(const lane of [actor,...joints]){
+  const stride=Math.max(1,Math.ceil(lane.times.length/120));
+  for(let i=0;i<lane.times.length;i+=stride)add(lane.times[i]-.001);
+  add(lane.total)
+ }
+ for(let i=0;i<Math.min(length,12000);i+=50)add(i);
+ for(let i=0;i<60;i++)add(length*i/60);
+ if(total>length)for(let i=0;i<=20;i++)add(length+i*50);
+ for(let t=0;t<=700;t+=50)add(total+t);
+ const ordered=[...marks].sort((a,b)=>a-b);
+ return ordered.filter((t,i)=>i===ordered.length-1||i%Math.ceil(ordered.length/520)===0)
+  .map(t=>.5+t/1000)
+}
 function interval(c,time,repeat,end){
  const {keys,times,initial}=c,last=keys.at(-1);
  if(end)return {a:last,b:initial,s:smooth(time/700),index:keys.length};
@@ -124,7 +143,7 @@ export function perform(a,item,clip,time){
  }));
  const assist=sit?0:mix(crouch(pose.a),crouch(pose.b),pose.s);
  const knee=sit?0:clamp(Math.max(pose.body[2],assist*75),0,75)*rad;
- const lean=clamp(pose.body[0]+assist*18,-16,item.userData.size.y>1.4?13:28)*rad;
+ const lean=clamp(pose.body[0]+assist*18+(clip.review?.lean||0)*mix(pose.a===neutral?0:1,pose.b===neutral?0:1,pose.s),-16,item.userData.size.y>1.4?13:28)*rad;
  a.body.position.y=(sit?.78:.902)-.75*(1-Math.cos(knee/2));
  a.body.rotation.set(lean,clamp(pose.body[1],-36,36)*rad,0);
  a.head.rotation.set(clamp(pose.look[0],-26,40)*rad-lean*.55,clamp(pose.look[1],-52,52)*rad,0);

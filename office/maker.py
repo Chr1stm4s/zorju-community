@@ -50,7 +50,7 @@ def design(model,brief,personality='',free=False):
     body=dict(model=model,stream=False,think=False,keep_alive='2m',format=SCHEMA if free else LAYERS,
         options=dict(num_ctx=4096,num_predict=2600,temperature=.5),
         messages=[dict(role='system',content=SYSTEM if free else INSTRUCTION),dict(role='user',content=brief.strip()+'\n'+personality)])
-    answer=work.api(work.OLLAMA+'/api/chat',body,timeout=180)
+    answer=work.api(work.OLLAMA+'/api/chat',body,timeout=360)
     if answer.get('done_reason')=='length':raise work.Blocked('แบบซับซ้อนเกินไป ลองขอชิ้นงานที่เรียบง่ายขึ้น')
     obj=json.loads(answer['message']['content'])
     rows=validate(obj) if free else validate({'parts':assemble(obj['levels'])},90)
@@ -82,6 +82,33 @@ class Maker:
         self.draft=None
         self.active=None
 
+    def rehearse(self,token,model,item,actor,intent):
+        def current():
+            return self.active==token and not self.office.stop.is_set()
+        def progress(text):
+            if current():self.office.emit('motionProgress',text=text)
+        return self.office.studio.review(model,item,actor,intent,current,progress)
+
+    def resize(self,msg):
+        draft=self.draft
+        size=msg['size']
+        token=self.active=uuid.uuid4().hex
+        self.office.emit('motionProgress',text='กำลังลองใช้กับขนาดใหม่')
+        def run():
+            try:
+                clip=self.rehearse(token,draft['model'],dict(motion=draft['motion'],parts=draft['parts'],size=size,name=msg['name']),
+                                    draft['actor'],draft['brief'])
+                error=None
+            except Exception:error='ยังซ้อมกับขนาดนี้ไม่ผ่าน ลองเลือกขนาดเดิม'
+            with self.office.lock:
+                if self.active!=token or self.office.stop.is_set():return
+                self.active=None
+                if error or self.draft is not draft:
+                    return self.office.emit('makerError',op='storeObject',text=error or 'แบบเปลี่ยนแล้ว')
+                draft['motion']=clip
+                self.dispatch(msg)
+        threading.Thread(target=run,daemon=True).start()
+
     def generate(self,msg):
         office=self.office
         actor=next((p for p in office.people() if p['id']==msg.get('actor')),None)
@@ -99,6 +126,8 @@ class Maker:
         if not model and office.available:model=office.available[0]
         if model not in office.available:raise work.Blocked('เลือกสมองในเครื่องก่อนสร้างของ')
         if self.active:raise work.Blocked('กำลังสร้างแบบอยู่ ลองอีกครั้งเมื่อเสร็จ')
+        size=msg.get('size','medium')
+        if size not in ('small','medium','large'):raise ValueError()
         token=uuid.uuid4().hex
         self.active=token
         self.draft=None
@@ -110,7 +139,11 @@ class Maker:
                 if self.active!=token or office.stop.is_set():return
                 office.emit('motionProgress',text='กำลังคิดวิธีใช้และออกแบบท่าทาง…')
                 try:
-                    result['motion']=motion.compose(model,brief,parts,context,lambda:self.active==token and not office.stop.is_set())
+                    clip=motion.compose(model,brief,parts,context,lambda:self.active==token and not office.stop.is_set())
+                    item=dict(parts=parts,motion=clip,name=brief,size=size)
+                    result['motion']=self.rehearse(token,model,item,actor,context or brief)
+                except work.Blocked as e:
+                    result['warning']=str(e)
                 except Exception:
                     result['warning']='สร้างของแล้ว แต่ยังไม่มีท่า AI เก็บเข้าคลังแล้วลองออกแบบท่าอีกครั้งได้'
             except work.Blocked as e:result={'error':str(e)}
@@ -118,7 +151,7 @@ class Maker:
             with office.lock:
                 if self.active!=token or office.stop.is_set():return
                 self.active=None
-                if 'parts' in result:self.draft=dict(result,brief=brief)
+                if 'parts' in result:self.draft=dict(result,brief=brief,model=model,actor=actor)
                 office.emit('made',**result)
                 if msg.get('voice'):
                     office.emit('say',name=actor['name'] if actor else 'Zorju',
@@ -134,13 +167,18 @@ class Maker:
         direction=msg.get('direction','')
         if not isinstance(direction,str) or len(direction)>220:raise ValueError()
         token=self.active=uuid.uuid4().hex
-        office.emit('motionProgress',text='กำลังคิดท่าใหม่ให้ '+before['name'])
+        office.emit('motionProgress',text=('กำลังเตรียมซ้อมกับ ' if msg.get('retest') else 'กำลังคิดท่าใหม่ให้ ')+before['name'])
         def run():
             try:
                 old=before.get('motion',{}).get('action','')
-                intent=direction.strip() or ('Invent a different interaction from '+old if old else '')
-                clip=motion.compose(model,before['name'],before['parts'],intent,
-                                    lambda:self.active==token and not office.stop.is_set())
+                if msg.get('retest') is True and old and before['motion'].get('version')==2:
+                    clip=before['motion']
+                else:
+                    intent=old if msg.get('retest') is True else direction.strip() or ('Invent a different interaction from '+old if old else '')
+                    clip=motion.compose(model,before['name'],before['parts'],intent,
+                                        lambda:self.active==token and not office.stop.is_set())
+                actor=next((p for p in office.people() if p['name']==before.get('designer')),None)
+                clip=self.rehearse(token,model,dict(before,motion=clip),actor,direction.strip() or clip['action'])
                 error=None
             except work.Blocked as e:error=str(e)
             except Exception:error='ยังสร้างท่าใหม่ไม่ได้ ลองเปลี่ยนสมองแล้วสร้างอีกครั้ง'
@@ -174,6 +212,9 @@ class Maker:
                     name=msg.get('name','')
                     if not isinstance(name,str) or not 1<=len(name.strip())<=36 or not name.isprintable():raise ValueError()
                     if msg.get('size') not in ('small','medium','large'):raise ValueError()
+                    if self.active:raise work.Blocked('กำลังซ้อมท่าอยู่')
+                    report=self.draft.get('motion',{}).get('review')
+                    if report and report['size']!=msg['size']:return self.resize(msg)
                     from habitat import action
                     usage=action(dict(name=name+' '+self.draft.get('brief','')))
                     catalog[key]=dict(parts=self.draft['parts'],name=name.strip(),size=msg['size'],use=usage,clearance=True)

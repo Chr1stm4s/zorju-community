@@ -70,6 +70,11 @@
 <canvas id="turntable" aria-label="ตัวอย่างสามมิติ ลากเพื่อหมุน"></canvas>
 <div id="emptyObject"><strong>✧</strong>รอแบบชิ้นแรกของคุณ</div>
 <div id="objectTag"></div>
+<div id="trialView" hidden>
+ <strong>ลองใช้ในห้องซ้อม</strong>
+ <img id="trialSheet" alt="ท่าทางสามช่วงเวลาจากกล้องสองมุม">
+ <span id="trialStatus" role="status"></span>
+</div>
 </div>
 <div class="spinActions"><small id="spinHelp">ลากเพื่อหมุนดูรอบชิ้นงาน</small><button id="playMotion" hidden type="button">ดูท่าทาง</button></div>
 <label>คลังผลงานของฉัน<select id="artList"></select></label>
@@ -84,6 +89,7 @@
 <div id="motionPanel" hidden>
 <div id="motionInfo" role="status"></div>
 <input id="motionIdea" maxlength="220" autocomplete="off" aria-label="ไอเดียท่าทาง" placeholder="บอกท่าที่อยากได้ หรือให้ AI คิดเอง">
+<button type="button" id="testMotion">ลองใช้และแก้ท่า</button>
 <button type="button" id="composeMotion">✦ คิดท่าใหม่</button>
 </div>
 <div class="makerTabs"><button id="makeTab">สร้างของด้วย AI</button><button id="deskTab">โต๊ะพนักงาน</button></div>

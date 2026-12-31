@@ -128,11 +128,12 @@ def grip_pair(parts,eligible):
                 +abs(a[2]-edge)+abs(b[2]-edge)+abs(a[0]+b[0]-x0-x1)*.3)
     return min(([a,b] for a in eligible for b in eligible if a!=b),key=score)
 
-def compose(model,description,parts,context='',current=lambda:True):
+def compose(model,description,parts,context='',current=lambda:True,feedback=''):
     if model not in work.models():raise work.Blocked('เลือกสมองในเครื่องก่อนออกแบบท่าทาง')
     # Compact dimensions retain the original part indices even for large pieces.
     info=[[i,p['shape'],*[round(x,1) for x in p['center']+p['size']]] for i,p in enumerate(parts)]
     request=dict(object=description[:350],context=context[:250],columns='id shape x y(up) z width height depth',parts=info)
+    if feedback:request['rehearsal_feedback']=feedback[:580]
     eligible=candidates(parts)
     request['suggested_controls']=eligible
     request['recommended_left_right_pair']=grip_pair(parts,eligible)

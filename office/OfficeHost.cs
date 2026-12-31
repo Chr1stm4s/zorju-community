@@ -130,8 +130,9 @@ internal sealed class OfficeHost : Form {
                     if(e.Source!=Home||closing)return;
                     try{
                         string input=e.TryGetWebMessageAsString();
-                        if(input==null||input.Length>32768||input.Contains("\n")||input.Contains("\r"))return;
+                        if(input==null||input.Length>262144||input.Contains("\n")||input.Contains("\r"))return;
                         string op=Field(input,"op");
+                        if(input.Length>32768&&op!="motionResult")return;
                         if(op=="speech"){Speak(Field(input,"text"));return;}
                         if(op=="title"){Text=Field(input,"title")+"  ·  Powered by Zorju";return;}
                         if(op=="hello"){if(worker==null)Launch();status.Visible=false;}

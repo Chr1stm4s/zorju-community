@@ -16,6 +16,10 @@ function options(id,rows,preferred){
  if(rows.some(r=>String(r[1])===value))s.value=value
 }
 function refresh(preferred){
+ if(!busy){
+  $('trialView').hidden=true;
+  $('trialSheet').removeAttribute('src')
+ }
  const actors=state.people.map(a=>[a.name,a.id]);
  options('artisan',[['ฉันบอกแบบเอง',''],...actors]);
  options('deskActor',actors);
@@ -29,8 +33,8 @@ function refresh(preferred){
  $('artModel').disabled=$('artisan').disabled=$('artMethod').disabled=busy;
  $('cancelMake').hidden=!busy;
  $('objectUse').disabled=$('deleteArt').disabled=busy;
- $('motionIdea').disabled=busy;
- $('composeMotion').disabled=busy||!state.models.length;
+ $('motionIdea').disabled=$('artSize').disabled=$('saveArt').disabled=busy;
+ $('testMotion').disabled=$('composeMotion').disabled=busy||!state.models.length;
  $('invent').textContent=busy?'กำลังสร้างแบบ…':'✦ สร้างตัวอย่าง 3D';
  $('deleteArt').textContent='ลบ';confirm=''
 }
@@ -57,6 +61,16 @@ function render(){
  $('motionInfo').textContent=clip?
   clip.action+' · '+clip.frames.length+' จังหวะ · '+(clip.tracks?.length??1)+' ชิ้นส่วน · '+duration(clip).toFixed(1)+' วินาที — '+clip.description:
   item===preview?'เก็บเข้าคลังก่อนให้ AI ลองคิดท่าใหม่':'ให้สมองในเครื่องออกแบบท่าทางเฉพาะชิ้นนี้';
+ if(clip?.review){
+  const r=clip.review,report=document.createElement('div');
+  report.className='rehearsed';
+  report.textContent=(r.size!==(item.size||$('artSize').value)?'จะลองขนาดใหม่เมื่อเก็บเข้าคลัง':
+   '✓ ซ้อมผ่าน · '+r.attempts+' รอบ · ลอง '+r.tries+' แบบ · ตรวจ '+r.frames+' เฟรม'+
+   (r.grips?' · สัมผัส '+r.grips+' จุด':'')+' · '+
+   (r.vision?'AI ดูภาพ 2 มุมและตรวจระยะ':'ตรวจระยะ 3D เท่านั้น'));
+  $('motionInfo').append(report)
+ }
+ $('testMotion').hidden=!art?.motion;
  $('composeMotion').textContent=clip?'✦ คิดท่าใหม่':'✦ ให้ AI คิดท่า';
  $('keepArt').hidden=selected()!=='draft';
  $('placeArt').disabled=!!state.floorPlan?.[selected()];
@@ -109,7 +123,7 @@ $('invent').onclick=()=>{
  if(!brief&&!id){notice('ลองบอกสีและรูปทรง หรือเลือกพนักงานให้ช่วยคิด');return}
  if(busy)return;
  busy=true;preview=null;refresh();render();notice('กำลังเตรียมแบบ…');
- send('makeObject',{actor:id,model:$('artModel').value,brief,free:$('artMethod').value==='free'})
+ send('makeObject',{actor:id,model:$('artModel').value,brief,size:$('artSize').value,free:$('artMethod').value==='free'})
 };
 $('cancelMake').onclick=()=>send('cancelObject');
 $('saveArt').onclick=()=>{
@@ -130,6 +144,10 @@ $('deleteArt').onclick=()=>{
 };
 $('playMotion').onclick=()=>{play=!play;render()};
 $('artSize').onchange=render;
+$('testMotion').onclick=()=>{
+ if(busy||!state.objects?.[selected()]?.motion)return;
+ busy=true;play=true;refresh();send('animateObject',{id:selected(),model:$('artModel').value,retest:true})
+};
 $('composeMotion').onclick=()=>{
  if(busy||!state.objects?.[selected()])return;
  busy=true;play=true;refresh();send('animateObject',{id:selected(),model:$('artModel').value,direction:$('motionIdea').value.trim()})
@@ -140,6 +158,14 @@ function decorStatus(s){
  $('autoDecor').checked=s?.enabled!==false;
  $('decorNote').textContent=!$('autoDecor').checked?'ปิดการสร้างของอัตโนมัติ · ของเดิมยังใช้งานได้':
  s?.note||'ใช้สมองในเครื่องเมื่อว่าง · วันละ 1 ชิ้น สูงสุด 4 ชิ้นในห้อง'
+}
+export function trialView(result){
+ if(!busy||!studio.open||desk)return;
+ $('trialView').hidden=false;
+ $('trialSheet').src='data:image/jpeg;base64,'+result.image;
+ $('trialStatus').textContent=result.miss?'จับพลาด '+result.miss+' จาก '+result.grips+' จุด':
+  result.peak?'พบส่วนที่ซ้อนกัน':result.jumps?'พบจังหวะมือกระโดด':
+  'ตรวจระยะผ่าน '+result.frames+' เฟรม · กำลังประเมินท่าทาง'
 }
 export function makerEvent(m,post){
  send=post;
@@ -161,7 +187,7 @@ export function makerEvent(m,post){
   refresh(preview?'draft':undefined);
   notice(m.error||m.warning||'หมุนดูแบบก่อนเก็บเข้าคลัง');render();break;
  case 'makerError':
-  if(['makeObject','animateObject'].includes(m.op))busy=false;
+  if(['makeObject','animateObject','storeObject'].includes(m.op))busy=false;
   refresh();notice(m.text);render();break;
  case 'makerSaved':
   if(m.op==='animateObject'){busy=false;refresh(m.id);render();notice('บันทึกท่าใหม่แล้ว ลองดูในฉากได้เลย');break}

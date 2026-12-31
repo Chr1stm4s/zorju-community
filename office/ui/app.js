@@ -1,4 +1,4 @@
-import {openMaker,makerEvent} from './maker.js';
+import {openMaker,makerEvent,trialView} from './maker.js';
 import {initFloor,layoutSaved,editing} from './layout.js';
 import {rebuild,findSpace} from './room.js';
 import {initClimate,openClimate,climateState,weather,skySaved} from './climate.js';
@@ -62,6 +62,13 @@ function canDecorate(){
 }
 setInterval(()=>{if(canDecorate())send('decorTick')},45000);
 function receive(m){
+ if(m.event==='motionTrial'){
+  import('./rehearsal.js').then(mod=>mod.rehearse(m.item,m.actor)).then(result=>{
+   send('motionResult',{token:m.token,result});
+   trialView(result)
+  }).catch(()=>send('motionResult',{token:m.token}));
+  return
+ }
  if(m.event==='decorStatus')return makerEvent(m,send);
  if(m.event==='findSpace'){
   if(!canDecorate())return send('decorPlace',{token:m.token,later:true});

@@ -10,6 +10,10 @@
 #objectTag{position:absolute;left:15px;top:14px;font-size:13px;max-width:79%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none}
 #emptyObject{display:grid;place-content:center;text-align:center;height:100%;font-size:14px}
 #emptyObject strong{font-size:60px;color:#fee5a0}
+#trialView{position:absolute;inset:0;z-index:2;background:#173d3a;color:#fff4d3;display:flex;flex-direction:column;justify-content:space-evenly;align-items:center;gap:4px;font-size:14px}
+#trialView[hidden]{display:none}
+#trialSheet{width:96%;max-height:76%;object-fit:contain;border-radius:12px}
+#trialStatus{font-size:13px}
 #spinHelp{display:block;text-align:center;margin-top:7px}
 #maker .makerTabs,#maker .makerPair{display:flex;gap:9px}
 #maker .makerTabs{background:#f2e8d2;border-radius:15px;padding:5px}
@@ -32,10 +36,12 @@
 #motionPanel{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin:0 0 12px;border-radius:14px;padding:10px 12px;background:#e5edda}
 #motionPanel[hidden],#playMotion[hidden]{display:none}
 #motionInfo{flex:1;min-width:0;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+#testMotion{grid-column:1/-1;background:#e4f1e9;color:#235e50;padding:6px 10px;font-size:13px;grid-row:3}
 #composeMotion,#playMotion{padding:6px 10px;font-size:13px;background:#246153;color:#fff6e0}
 .spinActions{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:6px}
 #playMotion{display:block;margin:0}
 #motionInfo{grid-column:1/-1}
+.rehearsed{font-weight:600;color:#216957;margin-top:5px}
 #maker #motionIdea{font-size:13px;padding:8px;margin:0}
 #maker .spinActions small{margin:0 auto}
 #usePanel{margin:6px 0}

@@ -12,7 +12,7 @@ def summary(x):
     parts=re.split(r'[\n.!?]+',x)
     return ' · '.join(v.strip() for v in parts if v.strip())[:160]
 
-import habitat,maker,life,atelier,model_store,handoff,sheets,forms,activity_view
+import rehearsal,habitat,maker,life,atelier,model_store,handoff,sheets,forms,activity_view
 
 class Office:
     def __init__(self,path,emit):
@@ -24,6 +24,7 @@ class Office:
         self.model_store=model_store.Manager(self)
         self.stylist=atelier.Stylist(self)
         self.life=life.Life(self)
+        self.studio=rehearsal.Studio(self)
         self.maker=maker.Maker(self)
         self.habitat=habitat.Habitat(self)
         self.lock=threading.RLock()
@@ -768,6 +769,7 @@ class Office:
             self.state()
             j=self.job()
             if j and j['file']:self.preview(j,True)
+        elif action=='motionResult':self.studio.receive(m)
         elif action in ('decorTick','decorPlace','decorToggle','objectUse'):self.habitat.dispatch(m)
         elif action in ('animateObject','makeObject','cancelObject','storeObject','dropObject','setDesk'):self.maker.dispatch(m)
         elif action in ('layoutSave','skySave','weather','gallery','shareDesign'):self.life.dispatch(m)

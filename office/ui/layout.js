@@ -101,14 +101,15 @@ export function stations(){
  return Array.from(items.values()).filter(p=>p.node.visible&&p.spec)
 }
 export function motionRadius(spec,size){
- return spec.use==='motion'&&!seated(spec)?{x:Math.max(.16,size.x/2),z:Math.max(.16,size.z/2)}:null
+ return spec.use==='motion'&&!seated(spec)?{x:Math.max(.16,size.x/2),z:Math.max(.16,size.z/2),offset:spec.motion?.review?.offset||0}:null
 }
 export function standOff(radius,angle){
- return Math.hypot(radius.x*Math.sin(angle),radius.z*Math.cos(angle))+.33
+ return Math.hypot(radius.x*Math.sin(angle),radius.z*Math.cos(angle))+.33+(radius.offset||0)
 }
 // Score approach directions against every requested grip in object coordinates.
 export function accessAngles(item,spec,rotation=0){
  if(seated(spec))return [0];
+ if(spec.use==='motion'&&spec.motion.review)return [spec.motion.review.angle];
  if(!item.surfaces)return rotation===0?[1.12,-1.12,0]:[0,.8,-.8];
  const radius=motionRadius(spec,item.userData.size),targets=[];
  for(const [j,key] of ['left','right'].entries()){

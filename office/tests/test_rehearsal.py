@@ -1,0 +1,155 @@
+"""Repair feedback, stale WebView responses and evidence gates."""
+import base64,sys,unittest
+from pathlib import Path
+from unittest.mock import Mock,patch
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+import rehearsal,work
+
+def data(**kw):
+    r=dict(bad=False,frames=55,tries=3,angle=0,offset=.08,lean=-6,grips=12,paired=6,
+           miss=0,peak=0,worst=.002,collision='',at=1,jumps=0,which='right part 2',
+           image=base64.b64encode(b'\xff\xd8\xff\xd9').decode())
+    return dict(r,**kw)
+
+def clip(ms=500,withdraw=0):
+    return dict(action='จับวงแหวน',description='ยกวงแหวน',version=2,support='floor',tracks=[],
+                frames=[dict(left=[1,0,0,withdraw],right=[2,0,0,withdraw],ms=ms)])
+
+class Review(unittest.TestCase):
+    def setUp(self):
+        self.o=Mock()
+        self.s=rehearsal.Studio(self.o)
+        self.notify=Mock()
+        self.enterContext(patch('motion.grip_pair',return_value=[]))
+        self.item=dict(motion=clip(),name='วงแหวน',parts=[dict(center=[0,i*25,0],size=[10,20,10]) for i in range(3)],size='medium')
+        self.render=self.enterContext(patch.object(self.s,'render',return_value=data()))
+        self.see=self.enterContext(patch.object(rehearsal,'see',return_value=''))
+        self.rewrite=self.enterContext(patch.object(rehearsal.motion,'compose',return_value=clip(800)))
+
+    def review(self,current=lambda:True):
+        return self.s.review('local',self.item,None,'จับ',current,self.notify)
+
+    def test_refit_moves_grips_and_matching_track_together(self):
+        obj=clip()
+        obj['tracks']=[dict(part=1,keys=[[20,0,0]])]
+        obj['frames'][0]['right'][1]=13
+        with patch('motion.grip_pair',return_value=[2,1]):
+            result=rehearsal.refit(obj,self.item['parts'])
+        self.assertEqual(result['frames'][0]['right'],[1,0,0,0])
+        self.assertEqual(result['tracks'][0]['part'],2)
+        self.assertEqual(obj['tracks'][0]['part'],1)
+        self.assertEqual(obj['frames'][0]['right'][1],13)
+
+    def test_retest_after_local_refit(self):
+        self.render.side_effect=[data(miss=12),data()]
+        with patch('motion.grip_pair',return_value=[2,1]):
+            result=self.review()
+        self.rewrite.assert_not_called()
+        self.assertEqual(result['review']['attempts'],2)
+        self.assertEqual(result['frames'][0]['right'][0],1)
+
+    def test_retests_before_accepting_vision_and_geometry(self):
+        self.render.side_effect=[data(miss=4,peak=.1,collision='head',jumps=1),data()]
+        self.see.side_effect=['avoid leaning','']
+        result=self.review()
+        self.assertEqual(result['review']['attempts'],2)
+        self.assertEqual(result['review']['tries'],6)
+        self.assertTrue(result['review']['vision'])
+        self.assertEqual(result['frames'][0]['ms'],800)
+        reason=self.rewrite.call_args.kwargs['feedback']
+        for detail in ['Missed','head','jumps','avoid leaning']:self.assertIn(detail,reason)
+        self.assertNotIn('review',self.item['motion'])
+        self.assertNotIn('image',result['review'])
+
+    def test_vision_alone_can_reject_a_pose(self):
+        self.see.side_effect=['twisted posture','']
+        result=self.review()
+        self.assertEqual(result['review']['attempts'],2)
+
+    def test_no_hover_instead_of_grasp(self):
+        self.render.side_effect=[data(miss=1),data(grips=0,paired=0),data(paired=0),data()]
+        self.rewrite.side_effect=[clip(600,10),clip(700),clip(900)]
+        self.assertEqual(self.review()['review']['attempts'],4)
+
+    def test_no_loop_and_no_silent_success(self):
+        self.render.return_value=data(miss=2)
+        with self.assertRaises(work.Blocked):self.review()
+        self.assertEqual(self.render.call_count,2)
+
+    def test_bad_trials_are_bounded(self):
+        self.rewrite.side_effect=[clip(510+i) for i in range(5)]
+        self.see.return_value='bad pose'
+        with self.assertRaises(work.Blocked):self.review()
+        self.assertEqual(self.render.call_count,4)
+
+    def test_cancel_during_render(self):
+        with self.assertRaises(work.Blocked):self.review(iter([True,False]).__next__)
+        self.see.assert_not_called()
+
+    def test_geometry_only_is_labelled(self):
+        self.see.return_value=None
+        self.assertFalse(self.review()['review']['vision'])
+
+    def test_reject_malformed_results(self):
+        for bad in [data(peak=float('nan')),data(tries=0),data(lean=70),data(grips=True),data(image='hello')]:
+            with self.assertRaises(ValueError):rehearsal.inspect_result(bad)
+
+    def test_token_used_once_and_cancel_while_waiting(self):
+        studio=rehearsal.Studio(self.o)
+        def reply(event,token,**kw):
+            studio.receive(dict(token='stale',result=data(miss=1)))
+            studio.receive(dict(token=token,result=data()))
+            studio.receive(dict(token=token,result=data(miss=4)))
+        self.o.emit.side_effect=reply
+        self.assertEqual(studio.render(self.item,{},lambda:True)['miss'],0)
+        self.o.emit.side_effect=None
+        with self.assertRaises(work.Blocked):studio.render(self.item,{},lambda:False)
+        self.assertFalse(studio.waiting)
+
+class Library(unittest.TestCase):
+    def setUp(self):
+        import tempfile,engine
+        root=self.enterContext(tempfile.TemporaryDirectory())
+        self.o=engine.Office(Path(root),Mock())
+        self.addCleanup(self.o.db.close)
+        self.o.available=['local']
+        self.o.state=Mock()
+        self.enterContext(patch('maker.threading.Thread',side_effect=lambda target,daemon:Mock(start=target)))
+        self.review=self.enterContext(patch.object(self.o.studio,'review'))
+        self.old=dict(clip(),id='previous',review={'size':'medium'})
+        self.o.maker.draft=dict(motion=self.old,id='art1',parts=[{},{}],actor=None,model='local',brief='จับ')
+
+    def test_resize_checked_before_save(self):
+        msg=dict(op='storeObject',id='art1',size='large',name='wheel')
+        self.review.side_effect=work.Blocked('no grip')
+        self.o.dispatch(msg)
+        self.assertFalse(self.o.get('objects'))
+        self.assertEqual(self.o.maker.draft['motion'],self.old)
+        self.review.side_effect=None
+        self.review.return_value=dict(clip(),id='new',review={'size':'large'})
+        self.o.dispatch(msg)
+        item=self.o.get('objects')['art1']
+        self.assertEqual(item['motion']['review']['size'],item['size'])
+        self.assertEqual(item['motion']['id'],'new')
+        self.assertIsNone(self.o.maker.draft)
+
+    def test_failed_retest_keeps_original(self):
+        self.o.dispatch(dict(op='storeObject',id='art1',size='medium',name='wheel'))
+        self.review.side_effect=work.Blocked('no grip')
+        self.o.dispatch(dict(op='animateObject',id='art1',model='local',retest=True))
+        self.review.assert_called_once()
+        self.assertEqual(self.o.get('objects')['art1']['motion'],self.old)
+
+class Vision(unittest.TestCase):
+    @patch.object(work,'models',return_value=['local'])
+    @patch.object(work,'check_queue')
+    @patch.object(work,'api')
+    def test_send_only_rehearsal_to_local_vision(self,api,queue,models):
+        api.side_effect=[{'capabilities':['completion']},{'capabilities':['vision']},
+                         {'message':{'content':'{"issue":"ok","fix":""}'}}]
+        self.assertIsNone(rehearsal.see('local',clip(),data()))
+        self.assertEqual(rehearsal.see('local',clip(),data()),'')
+        url,payload=api.call_args.args
+        self.assertEqual(url,work.OLLAMA+'/api/chat')
+        self.assertEqual(payload['messages'][1]['images'],[data()['image']])
+        with self.assertRaises(work.Blocked):rehearsal.see('missing',clip(),data())
