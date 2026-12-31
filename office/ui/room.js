@@ -632,8 +632,8 @@ export function sampleMotion(spec,actor){
  const start=performance.now()/1000;
  preview.userData.play=t=>{
   relax(rig);
-  guardedPose(rig,item,spec.motion,(t-start)%duration(spec.motion));
-  rig.eyes.forEach(o=>o.scale.y=t%4.4<.115?.096:1)
+  rig.eyes.forEach(o=>o.scale.y=t%4.4<.115?.096:1);
+  guardedPose(rig,item,spec.motion,(t-start)%duration(spec.motion))
  };
  return preview
 }

@@ -1,5 +1,6 @@
 import * as T from './three.module.js';
-import {nearest,palm} from './contact.js';
+import {nearest} from './contact.js';
+import {actorCheck} from './mesh-contact.js';
 import {perform,relax,resetJoint} from './motion.js';
 
 const V=T.Vector3;
@@ -23,7 +24,7 @@ function probes(item){
 // Same checks in the offline rehearsal, the turntable and the live office.
 // Work in body space so camera zoom, stage scale and room position don't affect depth.
 export function inspector(item,clip){
- const surfaces=item.surfaces,sit=clip.support==='seat',moving=probes(item);
+ const surfaces=item.surfaces,actor=actorCheck(),moving=probes(item);
  return function inspect(rig,t){
   rig.node.updateWorldMatrix(true,true);
   let peak=0,collision='',at=0,part=-1;
@@ -49,37 +50,10 @@ export function inspector(item,clip){
    }
   }
   const inv=rig.body.matrixWorld.clone().invert();
-  const point=(node,x=0,y=0,z=0)=>new V(x,y,z).applyMatrix4(node.matrixWorld).applyMatrix4(inv);
-  function test(name,center,radius,tolerance=.02){
-   for(const [id,s] of surfaces.entries()){
-    const hit=nearest(s,center,radius);
-    if(!hit)continue;
-    const depth=radius-hit.distance-tolerance;
-    if(depth>peak){peak=depth;part=id;collision=name;at=t}
-   }
-  }
-  test('head',point(rig.head,0,.04),.45);
-  test('chest',new V(0,.32,0),.25);
-  test('waist',new V(0,.125,0),.22);
-  const hands=[];
-  for(const [i,arm] of rig.arms.entries()){
-   const side=i?'right':'left',elbow=arm.userData.elbow,knee=rig.legs[i].userData.knee;
-   const hand=point(arm.userData.palm);hands.push(hand);
-   test(side+' palm',hand,palm,.0005);
-   test(side+' sleeve',point(arm,0,-.15),.127);
-   test(side+' elbow',point(elbow),.09);
-   test(side+' forearm',point(elbow,0,-.115,.022),.092);
-   test(side+' wrist',point(elbow,0,-.2),.078);
-   test(side+' knee',point(knee),.112);
-   test(side+' shin',point(knee,0,-.16),.11);
-   test(side+' shoe',point(knee,0,-.345,.127),.119);
-   // Thigh contact with the cushion is intentional.
-   if(!sit)test(side+' thigh',point(rig.legs[i],0,-.21),.122);
-  }
-  const overlap=2*palm-hands[0].distanceTo(hands[1]);
-  if(overlap>peak){peak=overlap;part=-1;collision='hands';at=t}
-
-  return {peak,collision,part,at,hands}
+  const body=actor(rig,surfaces);
+  if(body.peak>peak){peak=body.peak;collision=body.collision;part=body.part;at=t}
+  const hands=rig.arms.map(arm=>new V().setFromMatrixPosition(arm.userData.palm.matrixWorld).applyMatrix4(inv));
+  return {peak,collision,part,at,hands,meshes:body.count}
  }
 }
 

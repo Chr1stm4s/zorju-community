@@ -19,6 +19,7 @@ class Review(unittest.TestCase):
     def setUp(self):
         self.o=Mock()
         self.s=rehearsal.Studio(self.o)
+        self.rebuild=self.enterContext(patch.object(rehearsal.redesign,'rebuild',side_effect=work.Blocked('unavailable')))
         self.notify=Mock()
         self.decide=self.enterContext(patch.object(rehearsal,'decide',return_value=dict(action='rewrite',lean=0)))
         self.enterContext(patch('motion.grip_pair',return_value=[]))
@@ -150,6 +151,77 @@ class Review(unittest.TestCase):
         self.decide.return_value=dict(action='rewrite',lean=0)
         with self.assertRaises(work.Blocked):self.review(iter([True,True,True,False]).__next__)
         self.rewrite.assert_not_called()
+
+    def test_stalled_candidate_replaced_only_after_a_fresh_pass(self):
+        before=self.item['parts']
+        replacement=[dict(p,size=[12,20,10]) for p in before]
+        self.rebuild.side_effect=None
+        self.rebuild.return_value=(replacement,clip(900))
+        self.decide.return_value=dict(action='redesign')
+        self.render.side_effect=[data(collision='shoe',peak=.03),data(meshes=48)]
+        result=self.review()
+        self.assertEqual(result['review']['redesigns'],1)
+        self.assertEqual(result['review']['checked'],110)
+        self.assertEqual(result['review']['meshes'],48)
+        self.assertEqual(self.render.call_args.args[0]['parts'],replacement)
+        self.assertEqual(self.item['parts'],replacement)
+        self.assertEqual(before[0]['size'],[10,20,10])
+        self.see.assert_called_once()
+
+    def test_no_silent_downgrade_to_one_hand(self):
+        before=self.item['parts']
+        replacement=[dict(p,size=[12,20,10]) for p in before]
+        self.rebuild.side_effect=None
+        one=clip(700)
+        one['frames'][0]['right'][0]=-1
+        self.rebuild.return_value=(replacement,one)
+        self.decide.return_value=dict(action='stop')
+        self.render.return_value=data(paired=0)
+        with self.assertRaises(work.Blocked):self.review()
+        self.rebuild.assert_called_once()
+        self.assertIs(self.item['parts'],before)
+        self.see.assert_not_called()
+
+    def test_cancel_rebuild_preserves_original(self):
+        before=self.item['parts']
+        self.decide.return_value=dict(action='redesign')
+        running=True
+        def cancel(*args):
+            nonlocal running
+            running=False
+            return [],clip()
+        self.rebuild.side_effect=cancel
+        self.render.return_value=data(miss=1)
+        with self.assertRaises(work.Blocked):self.review(lambda:running)
+        self.assertIs(self.item['parts'],before)
+        self.assertEqual(self.render.call_count,1)
+
+    def test_missing_effect_fails_even_when_grips_pass(self):
+        self.render.return_value=data(mechanismMissing=True)
+        with self.assertRaises(work.Blocked):self.review()
+        self.rebuild.assert_called_once()
+        self.see.assert_not_called()
+
+    def test_articulated_redesign_tracks_share_an_axis(self):
+        base=dict(pattern='single',shape='box',size=[70,65,55],label='base',color='#975529')
+        top=dict(base,pattern='gable',size=[70,23,55],label='lid')
+        beat=dict(left=55,right=45,lean=0,look=12,turn=3,ms=850,glow=22,hue=40)
+        plan=dict(height=84,spacing=22,handle='round',color='#115533',movingFrom=2,
+                  levels=[base,top],action='open',description='turn and lift',
+                  rotationDegrees=120,riseCentimeters=19,beats=[dict(beat,drive=i) for i in (0,100,0)])
+        parts,fresh=rehearsal.redesign.assemble(plan,'medium',True)
+        self.assertEqual(fresh['mechanism']['parts'],[1,2])
+        for t in fresh['tracks'][:2]:
+            self.assertEqual(t['axisCenter'],[0,28])
+            self.assertEqual(t['keys'][1][2],120)
+            self.assertEqual(t['keys'][1][5],19)
+        self.assertEqual(fresh['frames'][0]['right'][0],len(parts)-1)
+        edited=list(parts)
+        edited[-1]=dict(parts[-1],center=[22,72,-51])
+        mounted=rehearsal.redesign.align_mount(edited,fresh)
+        self.assertEqual(mounted[-3]['center'][1],78)
+        self.assertEqual(mounted[-4]['size'][1],73)
+        self.assertEqual(parts[-3]['center'][1],84)
 
     def test_cancel_during_render(self):
         with self.assertRaises(work.Blocked):self.review(iter([True,False]).__next__)

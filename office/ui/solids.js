@@ -73,6 +73,10 @@ function articulated(spec,limit){
   if(track){
    const pivot=g.boundingBox.getSize(new T.Vector3()).multiply(new T.Vector3(...track.pivot)).multiplyScalar(.005);
    pivot.add(g.boundingBox.getCenter(new T.Vector3()));
+   if(track.axisCenter){
+    pivot.x=(track.axisCenter[0]-center.x)*scale.x;
+    pivot.z=(track.axisCenter[1]-center.z)*scale.z
+   }
    g.translate(-pivot.x,-pivot.y,-pivot.z);
    const material=finish.clone();material.userData.roomOnly=true;
    material.emissive.set(0xffba59);material.emissiveIntensity=0;

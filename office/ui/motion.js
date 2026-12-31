@@ -116,7 +116,7 @@ function reach(arm,point,side,w){
  elbow.quaternion.identity().slerp(new T.Quaternion().setFromUnitVectors(down,lower),w)
 }
 export function relax(a){
- a.body.rotation.set(0,0,0);a.head.rotation.z=0;
+ a.body.position.z=0;a.body.rotation.set(0,0,0);a.head.rotation.z=0;
  a.arms.forEach(arm=>{arm.rotation.set(0,0,0);arm.userData.elbow.quaternion.identity()});
  a.legs.forEach(leg=>{leg.rotation.set(0,0,0);leg.userData.knee.rotation.set(0,0,0)})
 }
@@ -147,15 +147,18 @@ export function perform(a,item,clip,time){
  const assist=sit?0:mix(crouch(pose.a),crouch(pose.b),pose.s);
  const knee=sit?0:clamp(Math.max(pose.body[2],assist*75),0,75)*rad;
  const lean=clamp(pose.body[0]+assist*18+(clip.review?.lean||0)*mix(pose.a===neutral?0:1,pose.b===neutral?0:1,pose.s),-16,item.userData.size.y>1.4?13:28)*rad;
- a.body.position.y=(sit?.78:.902)-.75*(1-Math.cos(knee/2));
+ // The seat front is at +.50, while a horizontal thigh reaches only .408.
+ // Move the hips forward enough for the shins and shoes to clear the edge.
+ a.body.position.z=sit?.245:0;
+ a.body.position.y=(sit?.861:.902)-.75*(1-Math.cos(knee/2));
  a.body.rotation.set(lean,clamp(pose.body[1],-36,36)*rad,0);
  a.head.rotation.set(clamp(pose.look[0],-26,40)*rad-lean*.55,clamp(pose.look[1],-52,52)*rad,0);
  // Counter-rotate the legs so torso turns don't drag the feet along the floor.
  const inverse=a.body.quaternion.clone().invert();
  for(const leg of a.legs){
-  leg.rotation.set(sit?-1.52:-knee/2,0,0);
+  leg.rotation.set(sit?-Math.PI/2:-knee/2,0,0);
   leg.quaternion.premultiply(inverse);
-  leg.userData.knee.rotation.x=sit?1.58:knee
+  leg.userData.knee.rotation.x=sit?Math.PI/2:knee
  }
  updateSurfaces(item,a.body);
  const from=targets(a,item,pose.a),to=targets(a,item,pose.b);

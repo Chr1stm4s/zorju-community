@@ -3,7 +3,7 @@ const V=T.Vector3;
 export const palm=.11;
 const clearance=palm+.002;
 // Local-space triangle trees survive any rigid animation of a component.
-function tree(vertices){
+export function tree(vertices){
  const triangles=[];
  for(let i=0;i<vertices.count;i+=3){
   const p=j=>new V().fromBufferAttribute(vertices,i+j);

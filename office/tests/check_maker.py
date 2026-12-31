@@ -11,6 +11,7 @@ shots=base/'build'/('making' if '--local' in sys.argv else 'making-fixture')
 if auto:shots=base/'build'/('living' if '--local' in sys.argv else 'using-fixture')
 if '--local' in sys.argv:shots=base/'build'/('auto821' if auto else 'studio821')
 if '--repair' in sys.argv:shots=base/'build'/('grip821' if '--local' in sys.argv else 'shape-fixture')
+if '--out' in sys.argv:shots=Path(sys.argv[sys.argv.index('--out')+1])
 shots.mkdir(parents=True,exist_ok=True)
 def example_motion(model,name,parts,*args,feedback=''):
     if '--verify' in sys.argv:
@@ -40,6 +41,9 @@ with tempfile.TemporaryDirectory() as directory,sync_playwright() as api,context
         cleanup.enter_context(patch.object(rehearsal,'decide',side_effect=choose))
     events=[]
     def emit(event,**data):
+        if event=='motionTrial' and '--local' in sys.argv:
+            # Keep generated geometry and motion for reproducing failed trials in this isolated test.
+            (shots/(data['token']+'.json')).write_text(json.dumps(data['item'],ensure_ascii=False),encoding='utf8')
         if event in ('motionProgress','decorStatus'):print(event,data,flush=True)
         events.append(dict(event=event,**data))
     office=engine.Office(Path(directory),emit)

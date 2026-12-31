@@ -41,7 +41,9 @@ async function examine(rig,item,clip,times,pose,alive){
  }
  const surfaces=item.surfaces;
  const check=inspector(item,clip);
- let frames=0,part=-1,resume=performance.now();
+ const effect=clip.mechanism;
+ const travel=(effect?.parts||[]).map(id=>({id,spin:0,lift:0}));
+ let frames=0,meshes=0,part=-1,resume=performance.now();
  for(const t of times){
   if(performance.now()-resume>12){
    await pause();
@@ -50,7 +52,14 @@ async function examine(rig,item,clip,times,pose,alive){
   }
   frames++;
   pose(t);
+  for(const metric of travel){
+   const joint=item.joints.get(metric.id);
+   if(!joint)continue;
+   metric.spin=Math.max(metric.spin,Math.abs(joint.rotation.y)*180/Math.PI);
+   metric.lift=Math.max(metric.lift,(joint.position.y-joint.userData.origin.y)*100)
+  }
   const hit=check(rig,t),hands=hit.hands;
+  meshes=Math.max(meshes,hit.meshes);
   if(hit.peak>peak){peak=hit.peak;collision=hit.collision;at=t;part=hit.part}
   const sceneHands=hands.map(p=>p.clone().applyMatrix4(rig.body.matrixWorld));
   if(prev&&t-prev.t<=.061&&sceneHands.some((h,i)=>h.distanceTo(prev.hands[i])>.33))jumps++;
@@ -83,9 +92,12 @@ async function examine(rig,item,clip,times,pose,alive){
  const middle=shots.length?shots[Math.floor(shots.length/2)]:poses[Math.floor(poses.length/2)];
  const claim=clip.frames.some(f=>[f.left,f.right].some(h=>h[0]>=0&&h[3]<=0));
  if(claim&&!grips){miss=1;which='missing contact samples'}
- const bad=peak>0||miss>0||jumps>0;
+ // Check the actual animated assembly, independently of both the hand grip and the caption.
+ const mechanismMissing=!!effect&&(!travel.length||travel.some(m=>
+  m.spin+.001<Math.abs(effect.rotation)*.9||m.lift+.001<effect.lift*.9));
+ const bad=peak>0||miss>0||jumps>0||mechanismMissing;
  const score=peak*12+miss/Math.max(1,grips)+worst*2+jumps*.15;
- return {bad,score,paired,frames,part,miss,grips,jumps,which,peak,collision,at,worst,
+ return {bad,mechanismMissing,score,paired,frames,meshes,part,miss,grips,jumps,which,peak,collision,at,worst,
   shots:[sequence[Math.floor(sequence.length*.12)],middle,sequence[Math.floor(sequence.length*.88)]].sort((x,y)=>x-y)}
 }
 export async function rehearse(spec,actor,alive=()=>true){
