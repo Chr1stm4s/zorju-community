@@ -1,6 +1,7 @@
-import {clearance,approach,stations,planSpot,startFloor,addPiece,finishFloor,blocked,couch,editing,layoutKey} from './layout.js';
+import {motionRadius,clearance,approach,stations,planSpot,startFloor,addPiece,finishFloor,blocked,couch,editing,layoutKey} from './layout.js';
 import {lightFrame,windowPane} from './climate.js';
-import {furnishing,sculpture} from './solids.js';
+import {duration,perform,relax,resetJoint} from './motion.js';
+import {seated,furnishing,sculpture} from './solids.js';
 import {dress,dayNumber,deskStyle} from './wardrobe.js';
 import * as T from './three.module.js';
 import {RoundedBoxGeometry} from './RoundedBoxGeometry.js';
@@ -279,8 +280,9 @@ function person(p,i,look,name,preview=false,traits=null){
  }
  const arm=group(body,.317*side,.497,0);arms.push(arm);
  ball(arm,shirt,0,-.151,0,.128,.199,.14);
- ball(arm,skin,0,-.383,.032,.091,.18,.1);
- ball(arm,skin,0,-.521,.056,.103,.119,.103);
+ const elbow=group(arm,0,-.29,0);arm.userData.elbow=elbow;
+ ball(elbow,skin,0,-.093,.032,.091,.18,.1);
+ ball(elbow,skin,0,-.241,.026,.103,.119,.103);
  let leg=group(body,.157*side,-.025,0);legs.push(leg);
  box(leg,0x304254,0,-.214,0,.26,.442,.26,.104);
  let knee=group(leg,0,-.408,0);
@@ -497,7 +499,7 @@ function room(count,staff){
   const size=item.userData.size;
   node.add(item);shade(node,0,0,size.x*1.5,size.z*1.5);
   const part=addPiece(id,'souvenir',node,0,0,0,null,spec.name,clearance(size,spec));
-  Object.assign(part,{item,spec})
+  Object.assign(part,{item,spec,radius:motionRadius(spec,size)})
  }
  for(let i of [-1,1]){
  plant(p,i*2.46,.04,d-.26,.9);
@@ -606,10 +608,32 @@ export function findSpace(spec){
  }
  return planSpot(spec,size,reachable,people.map(a=>a.node.position))
 }
+export function sampleMotion(spec,actor){
+ const preview=new T.Group(),item=furnishing(spec);
+ const avatar=Number(actor?.avatar)||0,look=Number(actor?.look)||0;
+ const signature=people.find(p=>p.name===actor?.name)?.signature;
+ const rig=person(preview,avatar,look,'',true,signature?JSON.parse(signature):null);
+ const sit=seated(spec),size=item.userData.size;
+ const gap=sit?0:motionRadius(spec,size)+.53;
+ preview.add(item);
+ item.position.x=-gap/2;rig.node.position.set(gap/2,0,0);
+ rig.node.rotation.y=sit?-.15:-pi/2;
+ const width=Math.max(2.3,gap+size.x/2+.7);
+ preview.scale.setScalar(Math.min(.937,3.05/width,2.51/size.y));
+ preview.userData.size=new V(width,2.28,2);
+ const start=performance.now()/1000;
+ preview.userData.play=t=>{
+  relax(rig);
+  perform(rig,item,spec.motion,(t-start)%duration(spec.motion));
+  rig.eyes.forEach(o=>o.scale.y=t%4.4<.115?.096:1)
+ };
+ return preview
+}
 function outing(a,i,t,working){
  if(a.visit&&(working||editing()||preview||t>a.visit.until)){
   const {part,use,started}=a.visit;
   if(started&&use==='light'){part.item.material.emissiveIntensity=0;warm.intensity=0}
+  if(started&&use==='motion')resetJoint(part.item);
   if(started&&use==='water')part.item.scale.y=1
  }
  if(working||editing()||preview){
@@ -624,7 +648,7 @@ function outing(a,i,t,working){
   options.sort((p,q)=>Number(q.spec.designer===a.name)-Number(p.spec.designer===a.name));
   for(let n=0;n<options.length;n++){
    const part=options[((a.visits||0)+n)%options.length],use=part.spec.use;
-   const angles=use==='sit'?[0]:part.node.rotation.y===0?[1.12,-1.12,0]:[0,.8,-.8];
+   const angles=seated(part.spec)?[0]:part.node.rotation.y===0?(use==='motion'?[1.96,-1.96,1.12,-1.12,0]:[1.12,-1.12,0]):[0,.8,-.8];
    let front,path;
    for(const angle of angles){
     front=approach(part,angle);
@@ -633,8 +657,8 @@ function outing(a,i,t,working){
     if(path)break
    }
    if(!path)continue;
-   const dest=use==='sit'?{x:part.position[0],z:part.position[1],r:part.node.rotation.y}:front;
-   if(use==='sit')path.push(dest);
+   const dest=seated(part.spec)?{x:part.position[0],z:part.position[1],r:part.node.rotation.y}:front;
+   if(seated(part.spec))path.push(dest);
    a.path=path;a.goal={...dest};a.visits=(a.visits||0)+1;
    a.visit={part,use,front,dest,until:t+26};
    break
@@ -646,8 +670,8 @@ function interact(a,visit,moving,t){
  const use=visit&&!moving?visit.use:'';
  const elapsed=use?t-(visit.arrival??=t):0;
  if(use&&!visit.started){
-  visit.started=true;visit.until=t+10;
-  if(use==='sit')a.exit=visit.front;
+  visit.started=true;visit.until=t+(use==='motion'?duration(visit.part.spec.motion):10);
+  if(seated(visit.part.spec))a.exit=visit.front;
   if(use==='light'){
    illuminate(visit.part.item);
    warm.position.set(visit.dest.x,visit.part.item.userData.size.y*.8,visit.dest.z);
@@ -660,7 +684,7 @@ function interact(a,visit,moving,t){
    label.dataset.use=use;label.dataset.furniture=visit.part.id;
    label.title=visit.part.spec.name
   }else{
-   delete label.dataset.use;delete label.dataset.furniture;label.title=''
+   delete label.dataset.use;delete label.dataset.furniture;delete label.dataset.frame;label.title=''
   }
  }
  const reading=use==='read'&&elapsed>1;
@@ -681,6 +705,15 @@ function interact(a,visit,moving,t){
   a.mug.position.set(.16,.16+up*.34,.64-up*.1);
   a.mug.rotation.x=-up*.45
  }
+ if(use==='motion'){
+  const clip=visit.part.spec.motion;
+  label.dataset.frame=perform(a,visit.part.item,clip,elapsed);
+  if(t>a.until){
+   const text=a.name+' · '+clip.action;
+   if(label.textContent!==text)label.textContent=text
+  }
+  return
+ }
  if(use&&use!=='sit'){
   a.head.rotation.x=reading?.29:pouring?.27:.13+.07*sin(t*2);
   a.arms.forEach((arm,j)=>{
@@ -699,7 +732,7 @@ function interact(a,visit,moving,t){
   if(label.textContent!==text)label.textContent=text
  }
 }
-function disposeOne(a){a.node.removeFromParent();a.label.remove()}
+function disposeOne(a){resetJoint(a.visit?.part.item);a.node.removeFromParent();a.label.remove()}
 function atWork(d,ticket){
  if(!d||d.activity===ticket?.phase)return;
  d.activity=ticket?.phase;
@@ -727,7 +760,7 @@ export function sync(state){
  nameOffice(state.prefs.office||'');
  focus=state.focus;
  const choice=preview||state.roomStyle||roomPreset(0);
- const styles=JSON.stringify([choice,layoutKey(state),Object.entries(state.objects||{}).map(([id,item])=>[id,item.use]),state.deskArt,state.people.map(p=>[p.id,deskStyle(p,state.dressModes?.[p.id])])]);
+ const styles=JSON.stringify([choice,layoutKey(state),Object.entries(state.objects||{}).map(([id,item])=>[id,item.use,item.motion?.id]),state.deskArt,state.people.map(p=>[p.id,deskStyle(p,state.dressModes?.[p.id])])]);
  if(num!==all.length||styles!==decor){
    setTheme(choice);nameOffice(officeName,true);
    decor=styles;room(all.length,state.people);num=all.length;
@@ -785,7 +818,7 @@ function tick(ms){
  const cycle=Math.floor((t+i*4.8)/14)%4,working=a.work||a.queued;
  const visit=outing(a,i,t,working);
  if(working){dest=seats[i];seat=true}
- else if(visit){dest=visit.dest;seat=visit.use==='sit'}
+ else if(visit){dest=visit.dest;seat=seated(visit.part.spec)}
  else if(cycle===1&&i===0){dest=couch();seat=true}
  else if(cycle===2&&i===1)dest={x:roomW-2.13,z:2.69,r:2.29}
  else if(i===0&&cycle===3)dest={x:.45,z:1,r:-.51};
@@ -821,6 +854,7 @@ function tick(ms){
  pos.x+=dx*step/dist;pos.z+=dz*step/dist;a.phase+=step*5.4
  }
  a.pose+=((seat&&!moving?1:0)-a.pose)*Math.min(1,dt*9);
+ relax(a);
  let wave=moving?sin(a.phase):0,sit=a.pose;
  a.body.position.y=.902-.122*sit+.036*Math.abs(wave)+.011*sin(t*2.8+i);
  a.body.rotation.x=sit*.1;

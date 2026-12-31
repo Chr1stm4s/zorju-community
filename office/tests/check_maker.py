@@ -5,12 +5,19 @@ from unittest.mock import Mock,patch
 from playwright.sync_api import sync_playwright
 base=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(base))
-import engine,maker
+import engine,maker,motion
 auto='--auto' in sys.argv
 shots=base/'build'/('making' if '--local' in sys.argv else 'making-fixture')
 if auto:shots=base/'build'/('living' if '--local' in sys.argv else 'using-fixture')
+if '--local' in sys.argv:shots=base/'build'/('auto818' if auto else 'studio818')
 shots.mkdir(parents=True,exist_ok=True)
+def example_motion(model,name,parts,*args):
+    frames=[dict(ms=950,left=[-i*9,3,0],right=[i*9,12,-3],body=[3*i,8,15],
+                 look=[4,5],spin=i*25,lift=i*2,glow=22*i,hue=70*i) for i in range(4)]
+    return motion.validate(dict(action='หมุนปุ่ม',description='หมุนปุ่มปรับแสง',support='floor',
+        part=1,axis='z',cycles=2,frames=frames),len(parts))
 with tempfile.TemporaryDirectory() as directory,sync_playwright() as api,contextlib.ExitStack() as cleanup:
+    if '--local' not in sys.argv:cleanup.enter_context(patch.object(motion,'compose',side_effect=example_motion))
     events=[]
     def emit(event,**data):events.append(dict(event=event,**data))
     office=engine.Office(Path(directory),emit)
@@ -38,7 +45,7 @@ with tempfile.TemporaryDirectory() as directory,sync_playwright() as api,context
         op=m['op']
         if op in ('hello','refresh'):office.state()
         elif op.startswith('decor') or op=='objectUse':office.dispatch(m)
-        elif op in ('makeObject','storeObject','setDesk','layoutSave','dropObject'):office.dispatch(m)
+        elif op in ('animateObject','makeObject','storeObject','setDesk','layoutSave','dropObject'):office.dispatch(m)
         drain()
     page.expose_function('submitNative',command)
     def shot(name):
@@ -47,7 +54,7 @@ with tempfile.TemporaryDirectory() as directory,sync_playwright() as api,context
     def create(prompt,name,shotname):
         page.fill('#idea',prompt)
         page.click('#invent')
-        end=time.time()+195
+        end=time.time()+580
         while not page.is_visible('#saveArt') and time.time()<end:
             page.wait_for_timeout(150)
             drain()
@@ -70,7 +77,7 @@ with tempfile.TemporaryDirectory() as directory,sync_playwright() as api,context
     page.goto('https://office.zorju.invalid/')
     if auto:
         # Let the real browser timer initiate a proposal without any owner action.
-        end=time.time()+270
+        end=time.time()+660
         while not office.get('floorPlan') and time.time()<end:
             page.wait_for_timeout(200)
             drain()
@@ -82,9 +89,14 @@ with tempfile.TemporaryDirectory() as directory,sync_playwright() as api,context
         def visit(action):
             page.wait_for_selector('.label[data-use="'+action+'"]',timeout=32000)
             assert page.locator('[data-furniture]').count()==1
-            page.wait_for_timeout(1700)
+            if action=='motion':
+                page.wait_for_selector('.label[data-frame]:not([data-frame="0"])',timeout=9500)
+            page.wait_for_timeout(1200)
             shot(action)
             print('interaction OK',action,flush=True)
+        assert item['use']=='motion'
+        if '--local' in sys.argv:(shots/'item.json').write_text(json.dumps(item),encoding='utf8')
+        print('clip',item['motion']['action'],item['motion']['support'],len(item['motion']['frames']),flush=True)
         visit(item['use'])
         if '--team' in sys.argv:
             page.wait_for_selector('.label[data-use]:has-text("มิน")',timeout=38000)
@@ -114,7 +126,18 @@ with tempfile.TemporaryDirectory() as directory,sync_playwright() as api,context
         shot('close')
         page.click('#settings')
         page.click('#openMaker')
+        assert page.input_value('#objectUse')=='motion'
+        page.wait_for_timeout(1550)
+        page.wait_for_timeout(800)
         shot('studio')
+        if '--local' not in sys.argv:
+            old=item['motion']['id']
+            page.click('#composeMotion')
+            for n in range(15):
+                page.wait_for_timeout(100)
+                drain()
+                if office.get('objects')[key]['motion']['id']!=old:break
+            assert office.get('objects')[key]['motion']['id']!=old
         page.uncheck('#autoDecor')
         page.wait_for_selector('#decorNote:has-text("ปิดการสร้าง")')
         assert not office.get('autoDecor')
@@ -141,7 +164,7 @@ with tempfile.TemporaryDirectory() as directory,sync_playwright() as api,context
     page.click('#settings')
     page.click('#openMaker')
     if '--local' in sys.argv:
-        create('โคมไฟรูปเห็ด หมวกเห็ดสีแดงกว้างมีจุดสีขาวบนผิว ก้านสีครีมเพรียว ตั้งบนฐานไม้แผ่นกลม','โคมเห็ดน้อย','lamp')
+        create('วงล้อหมุนเสี่ยงโชคบนแท่นไม้ สีสดใส มีปุ่มหมุนตรงกลาง','วงล้อนำโชค','wheel')
     else:
         fixture=[dict(shape='box',size=[8,2,8],center=[0,1,0],color='#d45345',tilt=0),
                  dict(shape='sphere',size=[4,4,4],center=[0,4,0],color='#dfab52',tilt=0)]

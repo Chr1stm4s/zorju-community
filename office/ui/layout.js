@@ -1,3 +1,4 @@
+import {seated} from './solids.js';
 import * as T from './three.module.js';
 const $=id=>document.getElementById(id);
 const bounds={desk:[1.32,1.18,.1],sofa:[1.79,1.65,.85],plant:[.43,.43,0],souvenir:[.46,.46,0]};
@@ -73,7 +74,7 @@ export function blocked(x,z){
   if(p.kind==='sofa'){
    const s=Math.sin(p.node.rotation.y),c=Math.cos(p.node.rotation.y),a=Math.abs(dx*c-dz*s),b=dx*s+dz*c;
    if((a<1.93&&b>-.94&&b<-.22)||(a<1.23&&b>1.22&&b<2.64))return true
-  }else if(dx*dx+dz*dz<(Math.max(...p.extent)+.25)**2)return true
+  }else if(dx*dx+dz*dz<((p.radius||Math.max(...p.extent))+.25)**2)return true
  }
  return false
 }
@@ -83,20 +84,23 @@ export function couch(){
 }
 // Keep the front clear even for wide objects rotated against a wall.
 export function clearance(size,spec){
- if(!spec.designer&&!spec.clearance&&spec.use!=='sit')return [Math.max(.25,size.x/2),Math.max(.25,size.z/2),0];
+ if(!spec.designer&&!spec.clearance&&!seated(spec))return [Math.max(.25,size.x/2),Math.max(.25,size.z/2),0];
  const half={small:.5,medium:.64,large:.85}[spec.size];
  return [Math.max(half,size.x/2),Math.max(.5,size.z/2),0]
 }
 export function approach(p,angle=0){
  const r=p.node.rotation.y+angle,s=Math.sin(r),c=Math.cos(r);
- const offset=Math.max(...p.extent)+.43;
+ const offset=p.radius?p.radius+.53:Math.max(...p.extent)+.43;
  return {x:p.position[0]+s*offset,z:p.position[1]+c*offset,r:r+Math.PI}
 }
 export function stations(){
  return Array.from(items.values()).filter(p=>p.node.visible&&p.spec)
 }
+export function motionRadius(spec,size){
+ return spec.use==='motion'&&!seated(spec)?Math.max(.23,size.x/2,size.z/2):0
+}
 export function planSpot(spec,size,canReach,occupied){
- const part={id:'proposal',base:0,node:new T.Group(),extent:clearance(size,spec)};
+ const part={id:'proposal',base:0,node:new T.Group(),radius:motionRadius(spec,size),extent:clearance(size,spec)};
  const desk=Array.from(items.values()).find(p=>p.seat&&p.title==='โต๊ะ '+spec.designer);
  const target={window:[-w*.6,-d+4],lounge:items.get('sofa').position,desk:desk?.position,entry:[0,d-2]}[spec.zone]||[0,0];
  const candidates=[];
@@ -108,12 +112,12 @@ export function planSpot(spec,size,canReach,occupied){
    const turn=[0,1,3,2][k],point=[x,z,turn];
    if(!valid(part,point))continue;
    orient(part,point);
-   const front=approach(part,spec.use==='sit'||turn?0:1.12);
+   const front=approach(part,seated(spec)||turn?0:1.12);
    candidates.push({point,front,cost:r+.46*k+.17*Math.hypot(front.x,front.z)})
   }
   if(candidates.length>=90)break
  }
- const others=stations().map(p=>approach(p,p.spec.use==='sit'||p.node.rotation.y?0:1.12));
+ const others=stations().map(p=>approach(p,seated(p.spec)||p.node.rotation.y?0:1.12));
  items.set(part.id,part);
  try{
   for(const {point,front} of candidates.sort((a,b)=>a.cost-b.cost)){

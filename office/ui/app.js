@@ -72,7 +72,7 @@ function receive(m){
   return
  }
  if(m.event==='state')makerEvent(m,send);
- if(['making','made','makerError','makerSaved'].includes(m.event))return makerEvent(m,send);
+ if(['making','made','makerError','makerSaved','motionProgress'].includes(m.event))return makerEvent(m,send);
  if(m.event==='catalog'||m.event==='download')return modelEvent(m);
  if(m.event==='state'&&$('prefs').open){
   for(const select of document.querySelectorAll('#model,#employees select')){

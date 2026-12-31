@@ -71,15 +71,19 @@
 <div id="emptyObject"><strong>✧</strong>รอแบบชิ้นแรกของคุณ</div>
 <div id="objectTag"></div>
 </div>
-<small id="spinHelp">ลากที่ตัวอย่างเพื่อหมุนดูรอบชิ้นงาน</small>
+<div class="spinActions"><small id="spinHelp">ลากเพื่อหมุนดูรอบชิ้นงาน</small><button id="playMotion" hidden type="button">ดูท่าทาง</button></div>
 <label>คลังผลงานของฉัน<select id="artList"></select></label>
 <label id="usePanel" hidden>เมื่อพนักงานเดินมาที่ของชิ้นนี้<select id="objectUse">
+<option value="motion" id="customMotion">ท่าที่ AI ออกแบบ</option>
 <option value="sit">นั่งพัก · ปรับฐานให้พอดีและเพิ่มเบาะ</option><option value="read">หยิบหนังสือมาอ่าน</option>
 <option value="water">รดน้ำต้นไม้</option><option value="drink">ชงเครื่องดื่ม</option>
 <option value="light">เปิดไฟ</option><option value="admire">แวะชมผลงาน</option></select></label>
 <div class="toolrow" id="artActions"><button id="placeArt">วางในห้อง</button><button id="giftArt">ตั้งบนโต๊ะ</button><button id="deleteArt">ลบ</button></div>
 </div>
 <div>
+<div id="motionPanel" hidden>
+<div id="motionInfo" role="status"></div><button type="button" id="composeMotion">✦ คิดท่าใหม่</button>
+</div>
 <div class="makerTabs"><button id="makeTab">สร้างของด้วย AI</button><button id="deskTab">โต๊ะพนักงาน</button></div>
 <div id="makePage">
 <label>ผู้ออกแบบ<select id="artisan"></select></label>

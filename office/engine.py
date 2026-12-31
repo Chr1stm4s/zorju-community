@@ -769,7 +769,7 @@ class Office:
             j=self.job()
             if j and j['file']:self.preview(j,True)
         elif action in ('decorTick','decorPlace','decorToggle','objectUse'):self.habitat.dispatch(m)
-        elif action in ('makeObject','cancelObject','storeObject','dropObject','setDesk'):self.maker.dispatch(m)
+        elif action in ('animateObject','makeObject','cancelObject','storeObject','dropObject','setDesk'):self.maker.dispatch(m)
         elif action in ('layoutSave','skySave','weather','gallery','shareDesign'):self.life.dispatch(m)
         elif action=='styleSave':atelier.save(self,m)
         elif action=='inspire':self.stylist.start(m)

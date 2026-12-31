@@ -1,9 +1,10 @@
 import {showObject} from './solids.js';
-import {sampleDesk} from './room.js';
+import {sampleMotion,sampleDesk} from './room.js';
 import {deskStyle} from './wardrobe.js';
 import {add} from './layout.js';
 const $=id=>document.getElementById(id);
 const studio=$('maker');
+let play=true;
 let state,send,preview=null,desk=false,busy=false,confirm='';
 const notice=text=>$('makeStatus').textContent=text;
 const selected=()=>$('artList').value;
@@ -26,6 +27,8 @@ function refresh(preferred){
  $('invent').disabled=busy||!state.models.length;
  $('artModel').disabled=$('artisan').disabled=$('artMethod').disabled=busy;
  $('cancelMake').hidden=!busy;
+ $('objectUse').disabled=$('deleteArt').disabled=busy;
+ $('composeMotion').disabled=busy||!state.models.length;
  $('invent').textContent=busy?'กำลังสร้างแบบ…':'✦ สร้างตัวอย่าง 3D';
  $('deleteArt').textContent='ลบ';confirm=''
 }
@@ -36,7 +39,20 @@ function render(){
  $('makeTab').setAttribute('aria-pressed',String(!desk));$('deskTab').setAttribute('aria-pressed',String(desk));
  $('artActions').hidden=!art;
  $('usePanel').hidden=desk||!art;
+ const item=selected()==='draft'?preview:art;
+ const active=item?.motion&&(item===preview||item.use==='motion');
+ $('customMotion').hidden=$('customMotion').disabled=!art?.motion;
+ $('customMotion').textContent='✦ '+(art?.motion?.action||'ท่าที่ AI ออกแบบ');
  if(art)$('objectUse').value=art.use||'admire';
+ $('motionPanel').hidden=desk||!item;
+ $('composeMotion').hidden=!art;
+ $('playMotion').hidden=desk||!active;
+ $('playMotion').textContent=play?'ดูเฉพาะชิ้นงาน':'▶ ดูท่าทาง';
+ const clip=item?.motion;
+ $('motionInfo').textContent=clip?
+  clip.action+' · '+clip.frames.length+' จังหวะ × '+clip.cycles+' รอบ — '+clip.description:
+  item===preview?'เก็บเข้าคลังก่อนให้ AI ลองคิดท่าใหม่':'ให้สมองในเครื่องออกแบบท่าทางเฉพาะชิ้นนี้';
+ $('composeMotion').textContent=clip?'✦ คิดท่าใหม่':'✦ ให้ AI คิดท่า';
  $('keepArt').hidden=selected()!=='draft';
  $('placeArt').disabled=!!state.floorPlan?.[selected()];
  $('placeArt').textContent=$('placeArt').disabled?'อยู่ในห้องแล้ว':'วางในห้อง';
@@ -49,9 +65,11 @@ function render(){
   $('objectTag').textContent='โต๊ะของ '+a.name;
   showObject(null,sampleDesk(draft,state.objects?.[$('deskGift').value]||null))
  }else{
-  const item=selected()==='draft'?preview:art;
   $('objectTag').textContent=item?(item.name||'แบบใหม่')+' · '+item.parts.length+' ชิ้นส่วน':'';
-  showObject(item?.parts,null,art)
+  if(active&&play){
+   const who=state.people.find(p=>p.name===item.designer||p.id===Number($('artisan').value))||state.people[0];
+   showObject(null,sampleMotion({...item,size:item.size||$('artSize').value,use:'motion'},who))
+  }else showObject(item?.parts,null,art)
  }
 }
 function chooseDesk(){
@@ -105,6 +123,12 @@ $('deleteArt').onclick=()=>{
  if(confirm!==selected()){confirm=selected();$('deleteArt').textContent='ยืนยันลบ';notice('กดอีกครั้งเพื่อลบชิ้นนี้ถาวร');return}
  send('dropObject',{id:selected()})
 };
+$('playMotion').onclick=()=>{play=!play;render()};
+$('artSize').onchange=render;
+$('composeMotion').onclick=()=>{
+ if(busy||!state.objects?.[selected()])return;
+ busy=true;play=true;refresh();send('animateObject',{id:selected(),model:$('artModel').value})
+};
 $('autoDecor').onchange=()=>send('decorToggle',{enabled:$('autoDecor').checked});
 $('objectUse').onchange=()=>send('objectUse',{id:selected(),use:$('objectUse').value});
 function decorStatus(s){
@@ -117,22 +141,25 @@ export function makerEvent(m,post){
  switch(m.event){
  case 'decorStatus':decorStatus(m);return;
  case 'state':{
-  const before=state?.objects?.[selected()]?.use;
+  const before=state?.objects?.[selected()];
   state=m;decorStatus(m.decor);
-  if(studio.open&&before!==state.objects?.[selected()]?.use)render();
+  const after=state.objects?.[selected()];
+  if(studio.open&&(before?.use!==after?.use||before?.motion?.id!==after?.motion?.id))render();
   return
  }
- case 'making':
+ case 'motionProgress':busy=true;refresh();notice(m.text);break;
+ case 'making':play=true;
   busy=true;preview=null;refresh();notice('กำลังให้ '+m.model+' ออกแบบในเครื่อง');render();break;
  case 'made':
   busy=false;preview=m.error?null:m;
   if(preview){$('artName').value='';if(!studio.open)$('openMaker').textContent='✦ โรงประดิษฐ์ · แบบใหม่พร้อมให้ดูแล้ว'}
   refresh(preview?'draft':undefined);
-  notice(m.error||'หมุนดูแบบก่อนเก็บเข้าคลัง');render();break;
+  notice(m.error||m.warning||'หมุนดูแบบก่อนเก็บเข้าคลัง');render();break;
  case 'makerError':
-  if(m.op==='makeObject')busy=false;
+  if(['makeObject','animateObject'].includes(m.op))busy=false;
   refresh();notice(m.text);render();break;
  case 'makerSaved':
+  if(m.op==='animateObject'){busy=false;refresh(m.id);render();notice('บันทึกท่าใหม่แล้ว ลองดูในฉากได้เลย');break}
   if(m.op==='storeObject'){preview=null;$('openMaker').textContent='✦ โรงประดิษฐ์ · สร้างของด้วย AI และจัดโต๊ะ'}
   refresh(m.op==='storeObject'?m.id:undefined);render();
   notice(m.op==='setDesk'?'จัดโต๊ะเรียบร้อยแล้ว':m.op==='dropObject'?'ลบผลงานแล้ว':'เก็บแล้ว เลือกวางในห้องหรือตั้งบนโต๊ะได้เลย');break

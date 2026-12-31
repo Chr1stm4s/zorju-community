@@ -4,7 +4,7 @@ from datetime import date
 from pathlib import Path
 from unittest.mock import Mock,patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import engine,habitat,maker,work
+import engine,habitat,maker,work,motion
 
 IDEA=dict(name='เพลินใจ',use='read',zone='desk',reason='ไว้อ่านช่วงพัก',brief='open shelf')
 class Habitat(unittest.TestCase):
@@ -22,6 +22,7 @@ class Habitat(unittest.TestCase):
         self.h=self.o.habitat
         self.proposal=self.enterContext(patch.object(habitat,'propose',return_value=IDEA))
         self.draw=self.enterContext(patch.object(maker,'design',return_value=[{},{}]))
+        self.animate=self.enterContext(patch.object(motion,'compose',return_value=dict(action='ปั่นวงล้อ')))
         thread=self.enterContext(patch.object(habitat.threading,'Thread'))
         thread.side_effect=lambda target,daemon:Mock(start=target)
 
@@ -49,7 +50,7 @@ class Habitat(unittest.TestCase):
         self.o.set('decorDay','yesterday')
         self.proposal.return_value=dict(IDEA,use='drink')
         second=self.request()
-        self.assertNotIn('read',self.proposal.call_args.args[-1])
+        self.assertIn('ปั่นวงล้อ',self.proposal.call_args.args[-1])
         self.confirm(second,(-3,2,1))
         self.assertEqual(self.o.get('objects')['art'+second]['designer'],'ใบชา')
 
@@ -125,12 +126,12 @@ class Habitat(unittest.TestCase):
         self.assertEqual(self.o.get('objects')['art1']['use'],'water')
 
 class Plan(unittest.TestCase):
-    def test_queue_and_whitelist(self):
+    def test_queue_and_novelty(self):
         result=dict(message=dict(content=json.dumps(IDEA)))
         with patch.object(work,'models',return_value=['local']),patch.object(work,'check_queue') as guard,patch.object(work,'api',return_value=result) as api:
             guard.side_effect=work.Blocked('hold')
             with self.assertRaises(work.Blocked):habitat.propose('local',{},['read'])
             api.assert_not_called()
             guard.side_effect=None
-            with self.assertRaises(ValueError):habitat.propose('local',{},['drink'])
-            self.assertEqual(habitat.propose('local',{},['read']),IDEA)
+            with self.assertRaises(ValueError):habitat.propose('local',{},['read'])
+            self.assertEqual(habitat.propose('local',{},['drink']),IDEA)

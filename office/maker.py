@@ -1,6 +1,6 @@
 """Local solid modelling. The model can describe geometry but cannot execute code."""
 import json,math,re,threading,uuid
-import work
+import work,motion
 
 SHAPES=('box','round','sphere','cylinder','cone','ring')
 MAX_PARTS=36
@@ -107,6 +107,12 @@ class Maker:
             try:
                 parts=design(model,brief,context,msg.get('free') is True)
                 result={'id':'art'+token,'parts':parts}
+                if self.active!=token or office.stop.is_set():return
+                office.emit('motionProgress',text='กำลังคิดวิธีใช้และออกแบบท่าทาง…')
+                try:
+                    result['motion']=motion.compose(model,brief,parts,context,lambda:self.active==token and not office.stop.is_set())
+                except Exception:
+                    result['warning']='สร้างของแล้ว แต่ยังไม่มีท่า AI เก็บเข้าคลังแล้วลองออกแบบท่าอีกครั้งได้'
             except work.Blocked as e:result={'error':str(e)}
             except Exception:result={'error':'สร้างแบบไม่ได้ ลองระบุรูปทรงให้ง่ายขึ้น หรือเปลี่ยนโมเดล'}
             with office.lock:
@@ -119,11 +125,40 @@ class Maker:
                         text=result.get('error','สร้างแบบแล้ว เปิดโรงประดิษฐ์เพื่อดูและบันทึกได้เลย'))
         threading.Thread(target=run,daemon=True).start()
 
+    def animate(self,msg):
+        office=self.office
+        key,model=msg.get('id'),msg.get('model')
+        before=office.get('objects',{}).get(key)
+        if not before or model not in office.available:raise ValueError()
+        if self.active:raise work.Blocked('กำลังสร้างแบบอยู่')
+        token=self.active=uuid.uuid4().hex
+        office.emit('motionProgress',text='กำลังคิดท่าใหม่ให้ '+before['name'])
+        def run():
+            try:
+                old=before.get('motion',{}).get('action','')
+                clip=motion.compose(model,before['name'],before['parts'],'Invent a different interaction from '+old if old else '',
+                                    lambda:self.active==token and not office.stop.is_set())
+                error=None
+            except work.Blocked as e:error=str(e)
+            except Exception:error='ยังสร้างท่าใหม่ไม่ได้ ลองเปลี่ยนสมองแล้วสร้างอีกครั้ง'
+            with office.lock:
+                if self.active!=token or office.stop.is_set():return
+                self.active=None
+                catalog=office.get('objects',{})
+                if catalog.get(key)!=before:error='ชิ้นงานเปลี่ยนไปแล้ว จึงยังไม่เปลี่ยนท่า'
+                if error:return office.emit('makerError',op='animateObject',text=error)
+                catalog[key].update(motion=clip,use='motion')
+                office.set('objects',catalog)
+                office.state()
+                office.emit('makerSaved',op='animateObject',id=key)
+        threading.Thread(target=run,daemon=True).start()
+
     def dispatch(self,msg):
         office=self.office
         with office.lock:
             try:
                 op=msg['op']
+                if op=='animateObject':return self.animate(msg)
                 if op=='makeObject':return self.generate(msg)
                 if op=='cancelObject':
                     self.active=None
@@ -139,6 +174,8 @@ class Maker:
                     from habitat import action
                     usage=action(dict(name=name+' '+self.draft.get('brief','')))
                     catalog[key]=dict(parts=self.draft['parts'],name=name.strip(),size=msg['size'],use=usage,clearance=True)
+                    if self.draft.get('motion'):
+                        catalog[key].update(use='motion',motion=self.draft['motion'])
                     office.set('objects',catalog)
                     self.draft=None
                 elif op=='dropObject':
@@ -179,7 +216,7 @@ def assemble(levels):
     if not isinstance(levels,list) or not 2<=len(levels)<=9:raise ValueError()
     parts=[]
     y=0
-    for layer in levels:
+    for index,layer in enumerate(levels):
         if not isinstance(layer,dict) or set(layer)!=set(LAYER):raise ValueError()
         kind=layer['pattern']
         shape,color=layer['shape'],layer['color']
@@ -190,8 +227,16 @@ def assemble(levels):
             parts.append(dict(part='',shape=style,color=paint,center=[x,y+dy,z],size=[a,b,c],tilt=tilt))
         if kind=='four_legs':
             size=min(w,d)*.14
+            # Cap separated supports under a rounded or narrow next layer.
+            following=levels[index+1] if index+1<len(levels) else {}
+            if not isinstance(following,dict):raise ValueError()
+            top=following.get('size') or [0,0,0]
+            flush=(following.get('pattern')=='single' and following.get('shape')=='box'
+                   and top[0]>=w*.9 and top[2]>=d*.9)
+            cap=0 if flush else min(h*.17,min(w,d)*.08)
             for i in (-1,1):
-                for j in (-1,1):part(i*w*.38,h/2,j*d*.38,size,h,size,shape if shape in ('round','cylinder') else 'box')
+                for j in (-1,1):part(i*w*.38,(h-cap)/2,j*d*.38,size,h-cap,size,shape if shape in ('round','cylinder') else 'box')
+            if cap:part(0,h-cap/2,0,w,cap,d,'box')
         elif kind in ('arch','two_sides','open_shelf'):
             t=min(w*.08,h*.14)
             for i in (-1,1):part(i*(w-t)/2,h/2,0,t,h,d,'box')
