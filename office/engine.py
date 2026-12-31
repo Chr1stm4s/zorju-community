@@ -274,6 +274,7 @@ class Office:
     def assign(self,brief,kind=None,scheduled=False,group=None,staged=False):
         staff=self.people()
         if not staff: return self.reply('รับพนักงานก่อน ลองพูดว่า รับพนักงานชื่อมิน')
+        if not kind and not re.search('^จด|^บันทึก',brief) and brain.data_board.requested(brief):kind='text'
         if not kind and not re.search('^จด|^บันทึก',brief):
             # Literal document and QR payloads can mention a URL or a second action.
             # Select the requested file type from the instruction, before its contents.
@@ -354,6 +355,7 @@ class Office:
                 else:kind='csv';body=encode(rows)
             else:body=packages.word_text(f)[:50000] if f.suffix=='.docx' else f.read_text(encoding='utf8')[:50000]
             if not board and f.suffix=='.html':
+                if f.name=='Dashboard.html' and f.stat().st_size<=2000000:body=f.read_text(encoding='utf8')
                 import workshop
                 if workshop.static(body):kind='web'
             if not board and f.suffix=='.csv':

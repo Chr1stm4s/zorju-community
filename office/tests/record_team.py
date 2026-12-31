@@ -8,7 +8,8 @@ base=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(base))
 import engine,brain,work,crew
 
-brief='ทุกคน แบ่งงานกันเองทั้งทีม เขียนคู่มือเปิดร้านกาแฟชุมชนสำหรับมือใหม่ตั้งแต่เริ่มวางแผนจนจบเดือนแรก รวมเป็นเล่มเดียว เน้นประสบการณ์ลูกค้าและการทำงานหน้าร้าน ใช้ภาษาไทย แต่ละบทมี 3 ขั้นตอนสั้น ๆ กับตัวอย่างหนึ่งประโยค'
+dashboard='--dashboard' in sys.argv
+brief='ทุกคน เลือกทีมและแบ่งงานกันเอง ทำแดชบอร์ดออฟไลน์วิเคราะห์โค้ด Zorju จาก history.csv พร้อม CSV ตรวจยอดให้ด้วย แสดงแนวโน้ม Lines ราย Version และแนวโน้ม Bytes ราย Version เทียบ Lines ตาม Language ของ v8.12.0 กับ v8.27.0 เทียบ Lines ตาม Area ของ v8.12.0 กับ v8.27.0 และจัดอันดับ Source ตาม Lines ของ v8.27.0' if dashboard else 'ทุกคน เลือกทีมและแบ่งงานกันเอง เขียนคู่มือเปิดร้านกาแฟชุมชนสำหรับมือใหม่ตั้งแต่เริ่มวางแผนจนจบเดือนแรก รวมเป็นเล่มเดียว เน้นประสบการณ์ลูกค้าและการทำงานหน้าร้าน ใช้ภาษาไทย แต่ละบทมี 3 ขั้นตอนสั้น ๆ กับตัวอย่างหนึ่งประโยค'
 names=['มิน','ใบชา','นที','ฟ้า','ข้าว','อิง','ดาว','ก้อง','ต้น','เมย์']
 monitor="""<!doctype html><html lang="th"><meta charset="utf-8">
 <style>
@@ -50,13 +51,18 @@ def main(model):
     print(out,flush=True)
     events=queue.SimpleQueue()
     def emit(event,**data):
+        if event=='dataPlan':print('Views',[(s['group'],s['measure'],s['where']) for s in data['views']],flush=True)
         events.put(dict(event=event,**data))
     with tempfile.TemporaryDirectory() as root,sync_playwright() as api,contextlib.ExitStack() as cleanup:
         office=engine.Office(Path(root),emit)
         cleanup.callback(office.db.close)
         office.available=[model]
-        office.configure(dict(owner='เจ้าของ',office='บ้านใบไม้',first=names[0],model=model))
-        for name in names[1:]:office.hire(name)
+        if dashboard:
+            from source_history import export
+            export(out/'history.csv')
+        office.configure(dict(owner='เจ้าของ',office='บ้านใบไม้',first=names[0],model=model,roots=str(out.resolve()) if dashboard else ''))
+        profiles=['วิเคราะห์ข้อมูล','ออกแบบเว็บ','งานบริการ','การตลาด','ตรวจตัวเลข','นักวาด','กราฟข้อมูล','งานดนตรี','พัฒนาโปรแกรม']
+        for i,name in enumerate(names[1:]):office.hire(name,profiles[i] if dashboard else '')
         office.set('autoDecor',False)
         while not events.empty():events.get()
         assert office.profile()['parallel']=='auto' and len(office.people())==len(names)
@@ -94,17 +100,19 @@ def main(model):
             with office.lock:
                 d=brain.read(office,j)
                 live={x['actor']:x for x in office.roster.view()}
-            assigned={s['who']:(str(n),s['task']) for n,s in enumerate(d.get('steps',[]),1) if s.get('section')}
+            roles=d.get('staffing',{})
+            steps=d.get('steps',[])
+            completed=d.get('done',{})
             actors=[]
-            finished=0
             for name in names:
-                n,topic=assigned.get(name,('',d.get('bids',{}).get(name,{}).get('offer','')))
-                ok=n in d.get('done',{})
-                finished+=int(ok)
-                if name in live and live[name]['phase']=='ตรวจงาน':topic=live[name]['title']
-                phase=live.get(name,{}).get('phase') or ('ผ่านแล้ว' if ok else 'รอตรวจ' if n in d.get('drafts',{}) else 'พร้อม' if topic else 'รอรับงาน')
+                task=live.get(name)
+                mine=[str(n) for n,s in enumerate(steps,1) if s['who']==name]
+                topic=task['title'] if task else roles.get(name,'')
+                phase=task['phase'] if task else ('ว่าง' if roles and name not in roles else
+                      'ผ่านแล้ว' if mine and all(n in completed for n in mine) else 'เสร็จแล้ว' if roles and j and j['state']=='done' else 'พร้อม' if roles else 'รอแผน')
                 actors.append([name,topic or '—',phase])
-            progress=('ตรวจผ่าน '+str(finished)+' / '+str(len(names))+' บท' if assigned else 'ข้อเสนอ '+str(len(d.get('bids',{})))+' / '+str(len(names)))
+            progress=('ทีม '+str(len(roles))+' คน · ผ่าน '+str(len(completed))+' / '+str(len(steps))+' ขั้น' if steps
+                      else 'เลือกแล้ว '+str(len(roles))+' คน' if roles else 'พนักงาน '+str(len(names))+' คน')
             label='ส่งงานแล้ว' if j and j['state']=='done' else 'คำสั่งเดียว' if j else 'โจทย์ที่จะส่งให้ทีม'
             note=j['detail'] if j else 'ประเมินอัตโนมัติ · '+str(office.roster.recommended)+' คนพร้อมกัน'
             page.evaluate('d=>show(d)',dict(order=brief,actors=actors,progress=progress,label=label,note=note))
@@ -134,33 +142,42 @@ def main(model):
                 if time.time()-start>5400:raise TimeoutError('local job')
                 page.wait_for_timeout(300)
             rows=office.sql("SELECT job,rev,actor,step,phase,title,start,finish,outcome FROM activity ORDER BY start")
+            if job['state']!='done':print('Job log',d.get('log'),flush=True)
             assert job['state']=='done',job['detail']
-            writers=[x for x in rows if x['phase']=='เขียนเอกสาร' and x['step']<=len(names)]
-            first={}
-            for row in writers:first.setdefault(row['actor'],row)
-            overlap=(min(r['finish'] for r in first.values())-max(r['start'] for r in first.values()))/1e9
-            print('Writing overlap',overlap,'seconds',flush=True)
+            print('Selected',d.get('staffing'),flush=True)
             record=dict(prompt=brief,model=model,auto=office.roster.recommended,peak=peak,elapsed=time.time()-start,
                         reviews=[dict(step=int(n),author=v['who'],reviewer=v['reviewer'],proof=v['proof']) for n,v in d['done'].items()],
-                        writingOverlapSeconds=max(0,overlap),
+                        selection=d.get("staffing"),
                         state=job['state'],offers=d['bids'],plan=d['steps'],activity=rows)
             (out/'activity.json').write_text(json.dumps(record,ensure_ascii=False,indent=2),encoding='utf8')
             assert job['state']=='done' and len(office.jobs())==1 and job['rev']==1
-            assert len(d['bids'])==len(names)
-            assert {x['who'] for x in d['done'].values() if not x['deliver']}==set(names)
-            assert all(x['who']!=x['reviewer'] and x['proof'] for x in d['done'].values())
-            assert all(row['finish'] for row in rows) and len(first)==len(names)
+            assert d['staffing'] and all(x['proof'] for x in d['done'].values())
+            assert all(row['finish'] and row['actor'] in d['staffing'] for row in rows)
             result=office.output/job['file']
-            shutil.copyfile(result,out/'Handbook.md')
+            shutil.copyfile(result,out/('Dashboard.html' if dashboard else 'Handbook.md'))
+            if dashboard:
+                for step in d['done'].values():
+                    if step['tool']=='pivot':shutil.copy(office.output/step['file'],out)
             print('DELIVERED',result.name,'peak',peak,'seconds',record['elapsed'],flush=True)
             page.wait_for_timeout(1800)
             office.preview(job)
             drain()
             frame.wait_for_selector('#preview[open]')
             page.wait_for_timeout(2500)
-            for _ in range(6):
-                frame.locator('#preview').evaluate('box=>box.scrollBy({top:box.clientHeight*.78,behavior:"smooth"})')
-                page.wait_for_timeout(1600)
+            if dashboard:
+                viewer=frame.wait_for_selector('#content iframe').content_frame()
+                viewer.wait_for_selector('article')
+                stops=viewer.evaluate('Math.ceil(document.body.scrollHeight/innerHeight/.78)')
+                for y in [i*.78 for i in range(1,stops)]+[0]:
+                    viewer.evaluate('y=>scrollTo({top:y*innerHeight,behavior:"smooth"})',y)
+                    page.wait_for_timeout(1900)
+                viewer.locator('summary').first.click()
+                viewer.locator('summary').first.evaluate('el=>el.scrollIntoView({block:"start",behavior:"smooth"})')
+                page.wait_for_timeout(2300)
+            else:
+                for _ in range(6):
+                    frame.locator('#preview').evaluate('box=>box.scrollBy({top:box.clientHeight*.78,behavior:"smooth"})')
+                    page.wait_for_timeout(1600)
             assert not errors,errors
         finally:
             office.stop.set()
@@ -173,4 +190,4 @@ def main(model):
         subprocess.run(['ffmpeg','-loglevel','error','-i',str(raw),'-c:v','libx264','-preset','veryfast','-crf','19','-pix_fmt','yuv420p','-movflags','+faststart',str(out/'Zorju-Live.mp4')],check=True)
         print('Video OK',out,flush=True)
 
-if __name__=='__main__':main(sys.argv[1] if len(sys.argv)>1 else 'qwen3.5:9b')
+if __name__=='__main__':main(next((s for s in sys.argv[1:] if not s.startswith('--')),'qwen3.5:9b'))

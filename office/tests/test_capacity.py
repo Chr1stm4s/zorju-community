@@ -34,20 +34,22 @@ class CapacityTests(unittest.TestCase):
             self.assertEqual(crew.capacity(o),expected)
         self.assertEqual(crew.capacity(self.office(2)),2)
 
-    def test_full_team_and_single_artifact(self):
+    def test_selected_team_multiple_chapters_and_single_artifact(self):
         o=self.office(18)
         o.say('ทุกคน ช่วยกันเขียนคู่มือเปิดร้านดอกไม้ รวมเป็นเล่มเดียว')
         self.assertEqual(len(o.jobs()),1)
         gate=threading.Barrier(12,timeout=8)
         def answer(model,system,data,*args,**kwargs):
+            if '"members"' in system:
+                return dict(members=[dict(name='คน'+str(n),role='อ่านและตรวจ') for n in range(1,13)],reviewer='คน12')
             if '"offer"' in system:
                 who=system.split(' ถนัด')[0].removeprefix('คุณคือ ')
                 if int(who.removeprefix('คน'))<=12:gate.wait()
                 return dict(offer='เสนอหัวข้อ'+who,review=True)
             if '"sections"' in system:
                 if 'outline' in json.loads(data):return dict(sections=json.loads(data)['outline'])
-                actors=json.loads(data)['authors']
-                return dict(title='ทีมดอกไม้',sections=[dict(author=x['name'],topic='วิธีของ'+x['name']) for x in reversed(actors)])
+                actors=list(json.loads(data)['roles'])
+                return dict(title='ทีมดอกไม้',sections=[dict(author=actors[i%11],topic='วิธีที่ '+str(i+1)) for i in range(18)])
             if '"ok"' in system:return dict(ok=True,proof='พบเนื้อหาของบท')
             return 'เนื้อหา '+json.loads(data)['part']
         with patch.object(work,'ask',side_effect=answer):
@@ -56,7 +58,9 @@ class CapacityTests(unittest.TestCase):
             j=o.job()
             self.assertEqual(j['state'],'done',j['detail'])
             saved=brain.read(o,j)
-            self.assertEqual(len(saved['bids']),18)
+            self.assertEqual(len(saved['bids']),12)
+            self.assertEqual(len({s['who'] for s in saved['steps'] if s.get('section')}),11)
+            self.assertEqual(set(saved['staffing']),{'คน'+str(i) for i in range(1,13)})
             self.assertEqual(len(saved['done']),19)
             self.assertEqual(sum(x['deliver'] for x in saved['done'].values()),1)
             self.assertTrue(all(x['reviewer']!=x['who'] for x in saved['done'].values()))
@@ -74,7 +78,7 @@ class CapacityTests(unittest.TestCase):
         self.assertEqual(team_docs.body('1. ทำความสะอาด\n2. จัดร้าน','จัดร้าน'),'1. ทำความสะอาด\n2. จัดร้าน')
 
     def test_assignment_errors(self):
-        for rows in [[],[('A','x'),('A','y')],[('A','x'),('C','y')],[('A','x'),('B','x')]]:
+        for rows in [[],[('A','x'),('A','')],[('A','x'),('C','y')],[('A','x'),('B','x')]]:
             with self.assertRaises(ValueError):
                 team_docs.allocate(dict(sections=[dict(author=a,topic=t) for a,t in rows]),['A','B'],[])
         self.assertFalse(team_docs.requested('เขียนคู่มือให้ทุกคนอ่าน'))

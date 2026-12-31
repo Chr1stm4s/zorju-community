@@ -1,11 +1,11 @@
 """Local worker conversations, durable work orders and independent acceptance checks."""
 import hashlib, json, re, time
 import evidence as receipts
-import team_docs
+import team_docs,staffing,data_board
 from pathlib import Path
 import work, projects, workshop, equipment, crew, forge, sites, packages, office_flow
 
-TOOLS={'invent':'สร้างวิธีคำนวณ','recheck':'ทวนผลเดิม',**packages.KINDS,'browse':'เปิดเว็บ','implement':'เขียนโปรแกรม','tests':'ตั้งโจทย์ทดสอบ','program':'ทดลองและติดตั้งเครื่องมือ','run_tool':'ใช้เครื่องมือ','research':'ค้นต้นฉบับ','outline':'เตรียมข้อมูล','text':'เขียนเอกสาร','web':'ทำหน้าเว็บ','movie':'ทำหนัง','image':'ทำภาพ','table':'วิเคราะห์ตาราง'}
+TOOLS={'pivot':'คำนวณตาราง','dashboard':'สร้างแดชบอร์ด','invent':'สร้างวิธีคำนวณ','recheck':'ทวนผลเดิม',**packages.KINDS,'browse':'เปิดเว็บ','implement':'เขียนโปรแกรม','tests':'ตั้งโจทย์ทดสอบ','program':'ทดลองและติดตั้งเครื่องมือ','run_tool':'ใช้เครื่องมือ','research':'ค้นต้นฉบับ','outline':'เตรียมข้อมูล','text':'เขียนเอกสาร','web':'ทำหน้าเว็บ','movie':'ทำหนัง','image':'ทำภาพ','table':'วิเคราะห์ตาราง'}
 OUTPUT={'invent','recheck',*packages.KINDS,'browse','program','run_tool','text','web','movie','image','table'}
 FORMAT={'text':'md','web':'html','table':'csv','movie':'mp4','image':'png'}
 def dump(v):return json.dumps(v,ensure_ascii=False,separators=(',',':'))
@@ -28,6 +28,8 @@ def tell(o,j):
     d=read(o,j)
     if not d:return o.reply(j['detail'] if j else 'ยังไม่มีงาน')
     lines=[j['brief'],j['staff']+' ดูแลภาพรวม',*d.get('checks',[])]
+    if d.get('staffing'):
+        lines.extend(name+' · '+role for name,role in d['staffing'].items())
     for i,s in enumerate(d.get('steps',[]),1):
         done='ตรวจแล้ว' if str(i) in d['done'] else 'ยังไม่ผ่าน' if str(i) in d['issues'] else 'รอทำ'
         lines.append(f"{i}. {s['who']} · {s['task']} · {done}")
@@ -155,7 +157,7 @@ class Team:
             self.save()
         raise Question(msg)
     def volunteer(self):
-        full=self.j['kind']=='text' and len(self.staff)>1 and team_docs.requested(self.brief)
+        full=self.j['kind']=='text' and team_docs.requested(self.brief)
         if 'pool' not in self.d:
             busy=[k['staff'] for k in self.o.jobs() if k['id']!=self.j['id'] and k['state'] in ('queue','run')]
             ranked=sorted(self.staff,key=lambda n:(n!=self.lead,busy.count(n),-len(projects.tokens(self.staff[n]['skill'])&projects.tokens(self.brief))))
@@ -212,14 +214,17 @@ class Team:
         else:return False
         return True
     def plan(self):
+        manuscript=self.j['kind']=='text' and team_docs.requested(self.brief)
+        if manuscript or staffing.requested(self.brief):staffing.select(self)
         self.volunteer()
-        if self.j['kind']=='text' and len(self.d['bids'])>1 and team_docs.requested(self.brief):
+        if manuscript:
             self.report(self.lead,'กำลังอ่านข้อเสนอและวางโครงเล่ม')
             return team_docs.plan(self)
         people=[n for n,b in self.d['bids'].items() if b['available']]
         self.report(self.lead,'กำลังตกลงว่าใครทำส่วนไหนและจะตรวจอย่างไร')
         request={'goal':self.plan_goal,'offers':{n:self.d['bids'][n] for n in people},'preferred':self.j['kind'],'context':self.mem,'prior_work':self.previous[:1000],
                  'people':[role(self.staff[n]) for n in people],'methods':list(self.bag.keys())[:14]}
+        if self.d.get('staffing'):request['roles']=self.d['staffing']
         request['installed_tools']=self.o.shelf.catalog()[:20]
         request['can_install']=self.o.profile().get('windows',[])
         request['automatic_free_software']=self.o.profile().get('auto_tools',True)
@@ -286,7 +291,7 @@ Use outline and research only for dependencies. For multiple requested files inc
         for i,s in enumerate(items):
             if not isinstance(s,dict) or not clean(s.get('task')):raise ValueError('Invalid task')
             tool=clean(s.get('tool')).lower().split(' ')[0].strip(':-')
-            if tool in ('desktop','install','convert','utility') or tool in ('tests','implement','program','recheck','browse'):raise ValueError('Use run_tool with a verified name')
+            if tool in ('pivot','dashboard','desktop','install','convert','utility') or tool in ('tests','implement','program','recheck','browse'):raise ValueError('Use run_tool with a verified name')
             if tool not in TOOLS:raise ValueError('Use only these exact tool identifiers '+','.join(TOOLS))
             needs=s.get('needs',[])
             if not isinstance(needs,list) or any(type(n)!=int or n<1 or n>i for n in needs):raise ValueError('Each dependency must precede this step')
@@ -371,6 +376,8 @@ Use outline and research only for dependencies. For multiple requested files inc
                 self.d['issues'].pop(k,None)
                 self.report(self.lead,'ข้อมูลขั้น '+k+' เปลี่ยนไป ขอทำส่วนที่เกี่ยวข้องใหม่')
     def choose_reviewer(self,s):
+        if s['tool'] in ('pivot','dashboard') and self.d['reviewer']!=s['who']:
+            return self.d['reviewer']
         with self.o.lock:
             reviewer=self.d['reviewer']
             choices=[n for n,b in self.d['bids'].items() if b['available'] and n!=s['who']]
@@ -385,6 +392,7 @@ Use outline and research only for dependencies. For multiple requested files inc
                 return workshop.sales_check(self.o.profile().get('roots',''),self.brief,self.o.output/x['file'])
     def review(self,s,who,path,refs):
         tool=s['tool']
+        if tool in ('dashboard','pivot'):return data_board.review(self,s,path)
         if s.get('manuscript'):
             if path.read_text(encoding='utf8')!=team_docs.assemble(self,s):
                 raise work.Blocked('เนื้อหาที่รวมเล่มไม่ตรงกับต้นฉบับ')
@@ -444,6 +452,7 @@ Report JSON {"ok":true,"proof":"สิ่งที่สังเกตจาก
         return self.ask(who,spec,dump(dict(goal=goal,part=s['task'],checks=self.d['checks'] if s['deliver'] and tool!='table' else [],
                    sources=refs[:3200],artifact=evidence[:8000])),585,True,images)
     def produce(self,s,folder,prompt,who,tool):
+        if tool in ('dashboard','pivot'):return data_board.produce(self,s,folder)
         if s.get('manuscript'):
             return work.atomic(folder/'handbook.md',team_docs.assemble(self,s)),'ตรวจไฟล์รวมเล่มแล้ว'
         if tool in packages.KINDS:return packages.produce(self,s,folder,who)
@@ -499,7 +508,7 @@ Report JSON {"ok":true,"proof":"สิ่งที่สังเกตจาก
         who,tool=s['who'],s['tool']
         key=str(n)
         reviewer=who
-        prior=[] if s.get('manuscript') else self.prior(s)
+        prior=[] if s.get('manuscript') or tool=='dashboard' else self.prior(s)
         with self.o.lock:errors=self.d['issues'].setdefault(key,[])
         method=self.bag.get(tool,{}).get('pattern','')
         while True:
@@ -566,7 +575,7 @@ Report JSON {"ok":true,"proof":"สิ่งที่สังเกตจาก
             except (work.Blocked,OSError) as exc:
                 self.guard()
                 reason=str(exc) if isinstance(exc,work.Blocked) else 'ติดต่อเครื่องมือในเครื่องไม่ได้'
-                if tool=='browse' or tool in packages.KINDS:raise
+                if tool in ('browse','pivot','dashboard') or tool in packages.KINDS:raise
                 if tool in ('implement','tests','program','run_tool','recheck'):
                     if re.search('ขอรูปแบบ|ต้องระบุรูปแบบ',reason):self.question(reason)
                     raise
@@ -599,6 +608,7 @@ Report JSON {"ok":true,"proof":"สิ่งที่สังเกตจาก
         if self.j['rev']<2 or self.d.get('inherited'):return
         old=read(self.o,dict(self.j,rev=self.j['rev']-1))
         if not old.get('steps'):return
+        if old.get('dataset'):return
         if self.j.get('answered') and any(x and x[-1].get('stop') for x in old['issues'].values()):
             self.d.update(steps=old['steps'],bids=old['bids'],lead=old['lead'],reviewer=old['reviewer'],
                           checks=old['checks'])
@@ -614,15 +624,17 @@ Report JSON {"ok":true,"proof":"สิ่งที่สังเกตจาก
         if self.d.get('question'):raise Question(self.d['question'])
         self.previous=history(self.o,self.j)
         self.reuse()
-        if not self.d['steps'] and not self.direct():self.plan()
+        board=self.j['kind']=='text' and data_board.requested(self.brief)
+        if board:data_board.prepare(self)
+        elif not self.d['steps'] and not self.direct():self.plan()
         self.lead=self.d['lead']
         self.repair_cache()
-        if self.j['kind'] not in ('program','run_tool','recheck','browse',*packages.KINDS) and (any(s['tool']=='research' for s in self.d['steps']) or re.search(r'จากไฟล์|อ่านไฟล์|โปรเจกต์|โปรเจค|จากแฟ้ม|ในโครงการ',self.brief)):
+        if not board and self.j['kind'] not in ('program','run_tool','recheck','browse',*packages.KINDS) and (any(s['tool']=='research' for s in self.d['steps']) or re.search(r'จากไฟล์|อ่านไฟล์|โปรเจกต์|โปรเจค|จากแฟ้ม|ในโครงการ',self.brief)):
             self.sources=projects.select(self.o.profile().get('roots',''),self.brief)
             if not self.sources and not any(s['tool']=='table' for s in self.d['steps']):
                 raise work.Blocked('ไม่พบต้นฉบับในแฟ้มที่ตั้งไว้ ลองเพิ่มแฟ้มแล้วบอกให้ทำต่อ')
         self.references=self.previous+'\n'.join(k+'\n'+v for k,v in self.sources)
-        stamp=hashlib.sha256(self.references.encode()).hexdigest()
+        stamp=self.d['dataset'] if board else hashlib.sha256(self.references.encode()).hexdigest()
         if self.d.get('input_hash',stamp)!=stamp:
             self.d.update(done={},drafts={},issues={})
             self.report(self.lead,'ต้นฉบับเปลี่ยน ขออ่านและทวนผลใหม่')

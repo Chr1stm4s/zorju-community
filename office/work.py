@@ -39,7 +39,7 @@ def ask(model,system,user,tokens=2000,structured=False,images=None):
           'options':{'temperature':.32,'num_predict':tokens,'num_ctx':8192},
           'messages':[{'role':'system','content':system},{'role':'user','content':user[:14000]}]}
     if images:body['messages'][1]['images']=images
-    if structured: body['format']='json'
+    if structured: body['format']=structured if isinstance(structured,dict) else 'json'
     out=api(OLLAMA+'/api/chat',body,timeout=3600)
     if out.get('done_reason')=='length': raise Blocked('คำตอบยาวเกินไป ต้องแบ่งงานเป็นส่วนย่อย')
     text=re.sub(r'<think>.*?</think>','',out['message']['content'],flags=re.S).strip()
