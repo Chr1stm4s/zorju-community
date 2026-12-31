@@ -60,7 +60,7 @@ function canDecorate(offline=false){
  return state?.people.length&&(offline||state.models.length)&&!document.hidden&&!replaying()&&!editing()&&
   !document.querySelector('dialog[open]')&&$('autoDecor').checked
 }
-setInterval(()=>{if(canDecorate(true)&&!state.decor?.busy)requestRepair()},4500);
+setInterval(()=>{if(canDecorate(true)&&!state.decor?.busy)requestRepair(!state.crew?.length&&!state.jobs.some(j=>['queue','run','deferred'].includes(j.state)))},4500);
 setInterval(()=>{if(canDecorate())send('decorTick')},45000);
 const trials=new Set();
 function receive(m){

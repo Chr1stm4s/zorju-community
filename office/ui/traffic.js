@@ -54,11 +54,11 @@ export class Traffic{
   return null
  }
  // A short look-ahead keeps two head-on walkers on opposite sides.
- steer(a,dx,dz){
+ steer(a,dx,dz,ignore){
   const pos=a.node.position;
   let risk=0;
   for(const other of this.poses.keys()){
-   if(a===other)continue;
+   if(a===other||other===ignore)continue;
    const x=other.node.position.x-pos.x,z=other.node.position.z-pos.z;
    const ahead=x*dx+z*dz,side=x*dz-z*dx;
    if(ahead<0||ahead>2.6||Math.abs(side)>1.34)continue;
@@ -82,6 +82,7 @@ export class Traffic{
   }
   const intended=combine(paths);
   const hit=this.blocker(a,intended,using&&!entering);
+  a.obstruction=hit?.object?.part;
   if(!hit)return accept(wanted,intended,'clear');
   if(entering&&!trace.length){
    // The first IK solve can rotate a wrist through a large angle.

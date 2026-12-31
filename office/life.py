@@ -91,9 +91,9 @@ def choose_layout(model,before,objects,options):
     for i,plan in enumerate(options):
         moved=[]
         for key,point in plan.items():
-            if point==before[key]:continue
+            if point==before.get(key):continue
             obj=objects.get(key,{})
-            moved.append(dict(piece=obj.get('name',key),zone=obj.get('zone',''),old=before[key],new=point))
+            moved.append(dict(piece=obj.get('name',key),zone=obj.get('zone',''),old=before.get(key,'default'),new=point))
         changes.append(dict(index=i,changes=moved))
     work.check_queue(work.OLLAMA)
     prompt=("Choose a safe furniture layout. Prefer fewer moves, preserve the intended zone and "
@@ -126,7 +126,7 @@ class Life:
             self.choice=None
             if (time.monotonic()>expiry or not o.habitat.free() or o.habitat.running
                     or before!=o.habitat.snapshot()):return
-            count=sum(v!=before[0][k] for k,v in plan.items())
+            count=sum(v!=before[0].get(k) for k,v in plan.items())
             note=('AI' if model else 'ระบบ')+' จัดตำแหน่งใหม่ '+str(count)+' ชิ้น เพื่อเว้นระยะขยับและทางเดิน'
             o.habitat.note=note
             with o.db:
@@ -138,9 +138,19 @@ class Life:
         options=m.get('options')
         before=o.habitat.snapshot()
         floor,objects,staff=before[:3]
+        aisle=m.get('aisle')
+        def valid_option(p):
+            if not valid_layout(p,staff,objects) or p==floor:return False
+            if aisle is None:return p.keys()==floor.keys()
+            # Traffic may move a single placed object, including a desk
+            # that previously used its default position. Never add décor.
+            defaults={'desk'+str(a['id']) for a in staff}|{'sofa','left','right'}
+            return (isinstance(aisle,str) and (aisle in floor or aisle in defaults)
+                    and p.keys()==floor.keys()|{aisle}
+                    and all(p[k]==v for k,v in floor.items() if k!=aisle))
         if (self.choosing or not o.habitat.free() or o.habitat.running or not staff
                 or m.get('before')!=floor or not isinstance(options,list) or not 1<=len(options)<=3
-                or not all(valid_layout(p,staff,objects) and p.keys()==floor.keys() and p!=floor for p in options)):
+                or not all(valid_option(p) for p in options)):
             o.emit('layoutChoice',token=token,index=None)
             return
         models=[a['model'] or o.profile().get('model') for a in staff]

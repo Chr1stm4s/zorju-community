@@ -13,7 +13,7 @@ const canvas=$('scene');
 export const editing=()=>!!draft;
 export const layoutKey=s=>JSON.stringify(s.floorPlan||{});
 export function startFloor(width,depth,parent,cam,plan){
- w=width;d=depth;scene=parent;camera=cam;items.clear();fixtures.length=0;current=plan||{};
+ w=width;d=depth;scene=parent;camera=cam;items.clear();fixtures.length=0;current=plan||{};jams=[];pending=null;
  if(draft){drag=null;chosen=null;ring.removeFromParent()}
 }
 function orient(part,[x,z,turn]){
@@ -120,10 +120,10 @@ export function finishFloor(canReach){
  }
  if(draft)list()
 }
-function accessible(){
+function accessible(aisle=false){
  const fronts=[...items.values()].filter(p=>p.spec&&p.node.visible)
   .map(p=>approach(p,accessAngles(p.item,p.spec,p.node.rotation.y)[0]));
- return reachable(fronts[0],fronts.slice(1))
+ return reachable(fronts[0],fronts.slice(1),aisle)
 }
 // Try local rotations and short displacements first. Each alternative is a
 // complete plan, including the routes from the door to desks and stations.
@@ -173,28 +173,116 @@ function repairs(plan){
  }finally{restoreScene()}
  return options
 }
+// Only record repeated trouble in the live room. A normal turn, a brief
+// greeting, or someone sitting down should not rearrange the furniture.
+let jams=[],nextChange=0,roomPeople=[],lane;
+export function observeWalk(a,action,goal,t,dt,people,canWalk,negotiating){
+ roomPeople=people;lane=canWalk;
+ if(draft||!$('autoDecor').checked||performance.now()<nextChange)return;
+ const {x,z}=a.node.position,dist=Math.hypot(goal.x-x,goal.z-z);
+ if(dist<.025)return;
+ const dx=(goal.x-x)/dist,dz=(goal.z-z)/dist;
+ const blocked=['wait','back','yield','side','other','short'].includes(action);
+ const narrow=!canWalk(x+dz*.94,z-dx*.94)&&!canWalk(x-dz*.94,z+dx*.94);
+ if(!blocked&&!narrow)return;
+ jams=jams.filter(j=>t-j.last<45);
+ let spot=jams.find(j=>Math.hypot(j.x-x,j.z-z)<1.05);
+ if(!spot){
+  spot={x,z,dx,dz,score:0,visits:new Map()};
+  jams.push(spot)
+ }
+ spot.last=t;
+ const previous=spot.visits.get(a)??-Infinity;
+ if(narrow&&t-previous>2.5)spot.score+=.72;
+ spot.visits.set(a,t);
+ if(blocked)spot.score+=dt*(negotiating ? .35 : 1.5);
+ if(a.obstruction)spot.part=a.obstruction.id
+}
+function openness(j){
+ let points=0;
+ for(const along of [-.48,0,.48]){
+  for(let k=-5;k<=5;k++){
+   const x=j.x+along*j.dx+k*.23*j.dz,z=j.z+along*j.dz-k*.23*j.dx;
+   if(lane(x,z))points++
+  }
+ }
+ return points
+}
+function freeToMove(p,point,origin=p.position){
+ const r=Math.max(...p.extent);
+ return !roomPeople.some(a=>a.visit?.part===p||a.node.visible&&
+   (Math.hypot(a.node.position.x-point[0],a.node.position.z-point[1])<r+.84||
+   p.seat&&Math.hypot(a.node.position.x-origin[0],a.node.position.z-origin[1])<r+.55))
+}
+function widen(j){
+ const options=[],before=openness(j);
+ const cost=p=>(p.id===j.part?-5:0)+(p.seat?4:0)+Math.hypot(p.position[0]-j.x,p.position[1]-j.z);
+ const nearby=placed(current).filter(p=>p.node.visible&&Math.hypot(p.position[0]-j.x,p.position[1]-j.z)<Math.max(...p.extent)+1.9);
+ for(const p of nearby.sort((a,b)=>cost(a)-cost(b))){
+  const origin=p.position;
+  if(roomPeople.some(a=>a.visit?.part===p))continue;
+  try{
+   const candidates=[];
+   const routes=jams.filter(q=>q!==j&&lane(q.x,q.z));
+   const lateral=([x,z])=>Math.abs((x-j.x)*j.dz-(z-j.z)*j.dx);
+   for(let n=1;n<=180;n++){
+    const r=.32*Math.sqrt(n),angle=n*2.4;
+    const point=[Math.round(10*(origin[0]+r*Math.cos(angle)))/10,Math.round(10*(origin[1]+r*Math.sin(angle)))/10,origin[2]];
+    // Do not slide a blockage farther along the same line of travel.
+    if(lateral(point)<lateral(origin)+.18||!freeToMove(p,point,origin)||!valid(p,point))continue;
+    orient(p,point);
+    const gain=openness(j)-before;
+    // Preserve other travelled routes and prefer clearance on both
+    // shoulders over a shorter move that barely opens this cross-section.
+    if(gain>=4&&lane(j.x,j.z)&&routes.every(q=>lane(q.x,q.z))){
+     candidates.push({point,value:gain-3*r+3*Math.min(1.95,lateral(point))})
+    }
+   }
+   // Use the same side step as observeWalk plus the piece's walking
+   // clearance. Prefer a full passing lane to a partial improvement.
+   const clears=point=>lateral(point)>=.94+Math.max(...p.extent)+.25;
+   for(const {point} of candidates.sort((a,b)=>Number(clears(b.point))-Number(clears(a.point))||b.value-a.value)){
+    if(options.length&&clears(options[0][p.id])&&!clears(point))break;
+    if(options.some(plan=>Math.hypot(plan[p.id][0]-point[0],plan[p.id][1]-point[1])<.56))continue;
+    orient(p,point);
+    const plan={...current,[p.id]:point};
+    if(!unsafe(plan).length&&accessible(true))options.push(plan);
+    if(options.length===3)break
+   }
+  }finally{orient(p,origin)}
+  if(options.length)return {options,id:p.id,before}
+ }
+ return {options:[]}
+}
 let pending=null;
-export function requestRepair(){
- if(!needsRepair||draft||pending)return;
- const options=repairs(current);
+export function requestRepair(idle=true){
+ if(draft||pending)return;
+ const jam=!needsRepair&&idle&&jams.filter(j=>j.score>=2).sort((a,b)=>b.score-a.score)[0];
+ if(!needsRepair&&!jam)return;
+ const {options,id,before}=jam?widen(jam):{options:repairs(current)};
+ if(jam&&!options.length){jams=jams.filter(j=>j!==jam);return}
  if(!options.length){
   needsRepair=false;
   $('line').textContent='ยังเว้นระยะขยับได้ไม่พอ พักการใช้งานชิ้นที่เสี่ยงไว้ก่อน ลองเก็บของในเมนูจัดเฟอร์นิเจอร์';
   return
  }
- pending={token:crypto.randomUUID(),options,plan:current};
- send('layoutSuggest',{token:pending.token,before:current,options})
+ pending={token:crypto.randomUUID(),options,plan:current,jam,id,before};
+ send('layoutSuggest',{token:pending.token,before:current,options,aisle:id})
 }
 export function applyChoice(message,allowed){
  if(!pending||pending.token!==message.token)return;
- const {plan,options,token}=pending;pending=null;
+ const {plan,options,token,jam,id,before}=pending;pending=null;
  const next=options[message.index];
  if(!allowed||draft||current!==plan||!next)return;
  // Revalidate with the current geometry, even if the model took a long time.
+ if(jam&&!freeToMove(items.get(id),next[id]))return;
  const old=placed(plan).map(p=>[p,p.position,p.node.visible]);
  try{
   for(const [p] of old){orient(p,next[p.id]||p.origin);p.node.visible=true}
-  if(!unsafe(next).length&&accessible())send('layoutApply',{token})
+  if(!unsafe(next).length&&accessible(!!jam)&&(!jam||lane(jam.x,jam.z)&&openness(jam)>=before+4)){
+   if(jam){nextChange=performance.now()+60000;jams=[]}
+   send('layoutApply',{token})
+  }
  }finally{
   for(const [p,pos,visible] of old){orient(p,pos);p.node.visible=visible}
  }

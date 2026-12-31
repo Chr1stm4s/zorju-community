@@ -1,6 +1,7 @@
 import {rememberComponents} from './room-space.js';
-import {obstacles,accessAngles,standOff,motionRadius,clearance,approach,stations,planSpot,fixture,startFloor,addPiece,finishFloor,blocked,couch,editing,layoutKey} from './layout.js';
+import {observeWalk,obstacles,accessAngles,standOff,motionRadius,clearance,approach,stations,planSpot,fixture,startFloor,addPiece,finishFloor,blocked,couch,editing,layoutKey} from './layout.js';
 import {lightFrame,windowPane} from './climate.js';
+import {Passage} from './passage.js';
 import {Traffic} from './traffic.js';
 import {capturePose,restorePose} from './body-path.js';
 import {guardedPose,rollbackGuard} from './guard.js';
@@ -634,21 +635,26 @@ export function findSpace(spec){
  return planSpot(spec,size,reachable,people.map(a=>a.node.position),test)
 }
 // One flood fill checks the proposed front, all work desks and other accessible furniture.
-function reachable(front,others){
+function reachable(front,others,aisle=false){
   const start={x:0,z:depth-.4};
   if([front,...others].some(p=>p&&!walkingLane(p.x,p.z)))return false;
-  const targets=[front,...seats,...others].filter(Boolean).map(p=>[p.x*4,p.z*4]);
+  // When widening an aisle, check the actual side entrances used by
+  // chairRoute. A free seat with both approaches sealed is not reachable.
+  const targets=[front,...others].filter(Boolean).map(p=>[p]);
+  for(const seat of seats){
+   targets.push(aisle?[sideDoor(seat,1),sideDoor(seat,-1)].filter(p=>walkingLane(p.x,p.z)):[seat])
+  }
   const queue=[[0,Math.round(start.z*4)]],seen=new Set();
   for(let i=0;i<queue.length;i++){
    const [x,z]=queue[i];
    for(let j=targets.length-1;j>=0;j--){
-    const [u,v]=targets[j];if((x-u)**2+(z-v)**2<1.95)targets.splice(j,1)
+    if(targets[j].some(p=>(x-p.x*4)**2+(z-p.z*4)**2<1.95))targets.splice(j,1)
    }
    if(!targets.length)return true;
    for(const [a,b] of [[x+1,z],[x-1,z],[x,z+1],[x,z-1]]){
     const key=a*65536+b;if(seen.has(key))continue;
     seen.add(key);
-    if(passable(a/4,b/4))queue.push([a,b])
+    if((aisle?walkingLane:passable)(a/4,b/4))queue.push([a,b])
    }
   }
   return false
@@ -821,7 +827,7 @@ export function sync(state){
  const choice=preview||state.roomStyle||roomPreset(0);
  const styles=JSON.stringify([choice,layoutKey(state),Object.entries(state.objects||{}).map(([id,item])=>[id,item.size,item.parts,item.use,item.motion]),state.deskArt,state.people.map(p=>[p.id,deskStyle(p,state.dressModes?.[p.id])])]);
  if(num!==all.length||styles!==decor){
-   traffic.reset();setTheme(choice);nameOffice(officeName,true);
+   traffic.reset();passage.reset();setTheme(choice);nameOffice(officeName,true);
    decor=styles;room(all.length,state.people);num=all.length;
    people.splice(num).forEach(disposeOne);
    warm.intensity=0;
@@ -860,7 +866,7 @@ export function zoom(value,who){near=value;focus=who}
 let today=dayNumber();
 setInterval(()=>{if(today!==dayNumber()&&latest){today=dayNumber();sync(latest)}},30000);
 let last=0;
-const tmp=new V(),traffic=new Traffic();
+const tmp=new V(),traffic=new Traffic(),passage=new Passage();
 function entry(a,k){
  if(k>=144)return null;
  const x=(k%7-3)*1.35,z=depth-.8-Math.floor(k/7)*1.36;
@@ -878,8 +884,9 @@ function tick(ms){
  camera.position.copy(focusPoint).add(new V(0,14,22));camera.lookAt(focusPoint);
  camera.zoom+=((near&&!editing()?Math.min(4,(camera.top*2)/4.8):1)-camera.zoom)*(1-Math.exp(-dt*5));
  camera.updateProjectionMatrix();camera.updateMatrixWorld();
- if(editing())traffic.reset();
+ if(editing()){traffic.reset();passage.reset()}
  traffic.begin(people,obstacles(),entry);
+ if(!editing())passage.update(people,walkingLane,t);
  people.forEach((a,i)=>{
  if(!a.node.visible){a.label.style.visibility='hidden';return}
  const previousSit=a.pose,previousPhase=a.phase;
@@ -913,16 +920,17 @@ function tick(ms){
     a.path=exit?[...leave,...path]:path;a.exit=null;a.goal={x:dest.x,z:dest.z}
  }
  while(a.path.length>1&&(!a.path[0].rise||a.pose<.012)&&Math.hypot(a.path[0].x-pos.x,a.path[0].z-pos.z)<.087)a.path.shift();
- let dx=a.path[0].x-pos.x,dz=a.path[0].z-pos.z,dist=Math.hypot(dx,dz);
- const point=a.path[0],lower=point.lower;
- const moving=dist>.045||a.path.length>1;
+ const guide=a.path[0].lower||a.path[0].rise?null:passage.guide(a);
+ const point=guide?.point||a.path[0],lower=point.lower;
+ let dx=point.x-pos.x,dz=point.z-pos.z,dist=Math.hypot(dx,dz);
+ const moving=!!guide?.point||dist>.045||a.path.length>1;
  if(lower&&!point.leaving)a.exit={...point.gate,lower:true,leaving:true,stool:point.stool,lounge:point.lounge};
  const taskLight=seats[i].deskLight;
  if(taskLight){
   if(working&&!moving)illuminate(taskLight);
   else if(taskLight.material.userData.roomOnly)taskLight.material.emissiveIntensity=0
  }
- const dodge=moving&&!point.rise&&!lower&&dist>.001?traffic.steer(a,dx/dist,dz/dist):0;
+ const dodge=moving&&!point.rise&&!lower&&dist>.001?traffic.steer(a,dx/dist,dz/dist,guide?.ignore):0;
  if(dodge){
   const du=dx-dodge*dz*1.52,dv=dz+dodge*dx*1.52;
   const norm=dist/Math.hypot(du,dv);
@@ -938,7 +946,9 @@ function tick(ms){
  a.node.rotation.y+=T.MathUtils.clamp(Math.atan2(sin(da),cos(da))*Math.min(1,dt*8),-dt*5,dt*5);
  const aligned=Math.abs(Math.atan2(sin(da),cos(da)))<.04;
  if(moving&&dist>0&&(!lower||aligned&&a.pose>.994)){
- let step=Math.min(dt*(lower?1.28:1.83),dist);
+ const speed=guide?.speed??1;
+ a.pace=(a.pace??1)+(speed-(a.pace??1))*Math.min(1,dt*7);
+ let step=Math.min(dt*(lower?1.28:1.83)*a.pace,dist);
  pos.x+=dx*step/dist;pos.z+=dz*step/dist;a.phase+=step*5.4
  }
  a.pose+=((lower?(aligned||point.leaving?1:0):seat&&!moving?1:0)-a.pose)*Math.min(1,dt*(point.rise||lower?3.2:6));
@@ -976,6 +986,10 @@ function tick(ms){
    else visit.arrival+=dt
   }
  }
+ if(moving&&!editing()&&!preview&&!lower&&!point.rise&&!guide?.point)observeWalk(a,action,a.path[0],t,dt,people,walkingLane,!!guide);
+ const words=t>a.until&&passage.words(a,t);
+ if(words){label.textContent=words;label.classList.add('talk')}
+ label.classList.toggle('passing',!!words);
  let q=tmp.copy(pos);q.y=2.83-sit*.12;q.project(camera);
  label.style.left=(q.x+1)*50+'%';label.style.top=(1-q.y)*50+'%';
  label.style.visibility=Math.abs(q.x)<.96&&Math.abs(q.y)<.91?'visible':'hidden';

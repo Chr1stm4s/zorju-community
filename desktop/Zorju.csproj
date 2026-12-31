@@ -7,7 +7,7 @@
     <AssemblyName>Zorju</AssemblyName>
     <Product>Zorju</Product>
     <Description>Zorju • Local desktop assistant</Description>
-    <Version>8.25.0</Version>
+    <Version>8.26.0</Version>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>

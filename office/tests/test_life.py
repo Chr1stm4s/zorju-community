@@ -58,9 +58,9 @@ class LifeTests(unittest.TestCase):
             floor=dict(cup=[0,1,0])
             options=[dict(cup=[1,1,0]),dict(cup=[2,2,2])]
             office.set('floorPlan',floor)
-            def suggest(plans=options):
+            def suggest(plans=options,aisle=None):
                 with patch.object(life.threading,'Thread') as worker,patch.object(life,'choose_layout',return_value=1):
-                    office.dispatch(dict(op='layoutSuggest',token='plan',before=floor,options=plans))
+                    office.dispatch(dict(op='layoutSuggest',token='plan',before=floor,options=plans,aisle=aisle))
                     if worker.called:worker.call_args.kwargs['target']()
             def apply(token='plan'):
                 office.dispatch(dict(op='layoutApply',token=token,data={'cup':[9,9,0]}))
@@ -80,6 +80,15 @@ class LifeTests(unittest.TestCase):
             self.assertEqual(apply(),options[1])
             office.set('floorPlan',floor)
             self.assertEqual(apply(),floor)
+
+            for bad,key in [(dict(desk1=[2,1,0]),'desk1'),
+                            (dict(floor,cat=[2,1,0]),'cat'),
+                            (dict(cup=[1,1,0],desk1=[2,1,0]),'desk1')]:
+                suggest([bad],key)
+                self.assertEqual(apply(),floor)
+            moved=dict(floor,desk1=[2,1,0])
+            suggest([moved],'desk1')
+            self.assertEqual(apply(),moved)
 
     def test_layout_model_can_only_select_an_index(self):
         for bad in ('{"index":-1}','{"index":true}','{"index":2}'):

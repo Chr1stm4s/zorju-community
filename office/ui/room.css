@@ -15,6 +15,8 @@ button:hover{filter:brightness(1.1)}button:focus-visible,input:focus-visible,sel
 #settings{border-radius:50%;background:#183536c9;width:42px;height:42px;padding:9px}
 #settings svg{width:24px}#line{background:#10292be3;border:1px solid #ffffff1f;font-size:16px;max-width:720px;margin:0 auto;padding:10px 19px;border-radius:24px;text-align:center}
 .label{position:absolute;transform:translate(-50%,-100%);background:#432719d5;color:white;border-radius:14px;padding:4px 13px;font-size:13px;line-height:1.4;white-space:nowrap;box-shadow:0 3px 10px #48281226}
+.label.passing.talk{font-size:14px;background:#effce8;color:#154538;border:1px solid #76bd94;white-space:nowrap}
+.passing.talk:after{border-top-color:#effce8}
 .label.talk{font-size:15px;color:#402b20;background:#fff6df;max-width:245px;padding:9px 15px;white-space:normal;z-index:2}
 .talk:after{content:'';position:absolute;bottom:-8px;left:45%;border:5px solid transparent;border-top-color:#fff6df}
 dialog{margin:auto;border:none;color:#423329;background:#fff9ec;border-radius:24px;width:min(515px,91vw);max-height:90vh;padding:24px 28px;box-shadow:0 18px 55px #00171961}

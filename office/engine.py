@@ -188,7 +188,7 @@ class Office:
         p.update(office=str(m.get('office',self.profile().get('office','Zorju'))).strip()[:32] or 'Zorju',compute='local')
         p.update(install=m.get('install') is True,talk=bool(m.get('talk')),mic=bool(m.get('mic')),roots=str(m.get('roots',''))[:3000])
         if p['model'] not in self.available: p['model']=self.available[0] if self.available else ''
-        try:p['parallel']=min(6,max(1,int(m.get('parallel',self.profile().get('parallel',3)))))
+        try:p['parallel']=min(crew.MAX_PARALLEL,max(1,int(m.get('parallel',self.profile().get('parallel',3)))))
         except (TypeError,ValueError):p['parallel']=3
         p['auto_tools']=m.get('auto_tools',self.profile().get('auto_tools',True)) is True
         p['desktop_input']=m.get('desktop_input',self.profile().get('desktop_input',True)) is True

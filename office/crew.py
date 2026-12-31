@@ -11,8 +11,10 @@ import traceback
 import work
 
 
+MAX_PARALLEL=10
+
 def capacity(o):
-    return max(1,min(int(o.profile().get('parallel',3)),len(o.people()),6))
+    return max(1,min(int(o.profile().get('parallel',3)),len(o.people()),MAX_PARALLEL))
 
 
 @dataclass

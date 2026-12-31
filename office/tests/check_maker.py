@@ -7,6 +7,8 @@ base=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(base))
 import engine,maker,motion
 auto='--auto' in sys.argv
+rush='--rush' in sys.argv
+aisle='--aisle' in sys.argv or rush
 shots=base/'build'/('making' if '--local' in sys.argv else 'making-fixture')
 if auto:shots=base/'build'/('living' if '--local' in sys.argv else 'using-fixture')
 if '--local' in sys.argv:shots=base/'build'/('auto821' if auto else 'studio821')
@@ -55,7 +57,12 @@ with tempfile.TemporaryDirectory() as directory,sync_playwright() as api,context
     cleanup.callback(office.db.close)
     office.available=['qwen3.5:9b']
     office.voices=Mock()
-    office.recruit(dict(initial=True,office='บ้านใบไม้',name='ใบชา',look=0,avatar=1,model=office.available[0],skill='ออกแบบ',compute='local'))
+    if rush:
+        from check_ten import names
+        office.configure(dict(owner='ผู้ทดสอบ',first=names[0],model=office.available[0],parallel=10,office='บ้านใบไม้'))
+        for name in names[1:]:office.hire(name,'เขียนคู่มือ')
+    else:
+        office.recruit(dict(initial=True,office='บ้านใบไม้',name='ใบชา',look=0,avatar=1,model=office.available[0],skill='ออกแบบ',compute='local'))
     if '--team' in sys.argv:
         office.recruit(dict(name='มิน',look=1,avatar=2,model=office.available[0],skill='อ่าน',compute='local'))
     events.clear()
@@ -66,6 +73,11 @@ with tempfile.TemporaryDirectory() as directory,sync_playwright() as api,context
     page.on('pageerror',lambda err:(errors.append(str(err)),print(err)))
     def route(r):
         name=r.request.url.split('/')[-1] or 'index.html'
+        if aisle and name=='room.js':
+            source=(base/'ui'/name).read_text('utf8')
+            if rush:
+                source=source.replace('requestAnimationFrame(tick)','').replace('render.render(scene,camera);','')
+            return r.fulfill(body=source+'\nexport {walkingLane,people,seats,tick,latest,render,scene,camera,passage}',content_type='text/javascript')
         if (base/'ui'/name).is_file():r.fulfill(path=str(base/'ui'/name))
         else:r.abort()
     page.route('https://office.zorju.invalid/**',route)
@@ -81,7 +93,9 @@ with tempfile.TemporaryDirectory() as directory,sync_playwright() as api,context
             print('trial', {k:v for k,v in result.items() if k!='image'},flush=True)
         if op in ('hello','refresh'):office.state()
         elif op.startswith('layout'):
-            if op=='layoutSuggest':print('alternatives',m['options'],flush=True)
+            if op=='layoutSuggest':
+                if aisle:assert m.get('aisle') in ('cat','globe'),m
+                print('alternatives',m['options'],flush=True)
             office.dispatch(m)
         elif op.startswith('decor') or op in ('objectUse','motionResult'):office.dispatch(m)
         elif op in ('animateObject','makeObject','storeObject','setDesk','dropObject'):office.dispatch(m)
@@ -118,7 +132,9 @@ with tempfile.TemporaryDirectory() as directory,sync_playwright() as api,context
         original=json.loads(source.read_text(encoding='utf8'))
         office.set('objects',{'art1':original})
     if '--room-repair' in sys.argv:
-        if '--local' not in sys.argv:
+        if '--offline' in sys.argv:
+            cleanup.enter_context(patch('life.choose_layout',side_effect=TimeoutError()))
+        elif '--local' not in sys.argv:
             cleanup.enter_context(patch('life.choose_layout',return_value=1))
         frames=[dict(ms=900,left=[-1,0,0,0],right=[-1,0,0,0],body=[0,0,0],look=[0,0])]
         keys=[dict(ms=1,rotation=[0,0,0],shift=[x,0,0],glow=0,hue=0) for x in [60,0]]
@@ -130,6 +146,10 @@ with tempfile.TemporaryDirectory() as directory,sync_playwright() as api,context
                        parts=[block(23,46,'#985433'),block(51,9,'#ffb844')]),
                      art2=dict(name='ตู้ไม้',size='medium',use='admire',parts=[block(32,64,'#408f8a')]))
         old=dict(art1=[-.9,1.1,0],art2=[.9,1.1,0])
+        if aisle:
+            old=dict(cat=[-1.05,1.8,0],globe=[1.05,1.8,0])
+            if rush:old=dict(cat=[-1.05,6.6,0],globe=[1.05,6.6,0])
+            objects={}
         office.set('objects',objects)
         office.set('floorPlan',old)
         office.set('autoDecor','--manual' not in sys.argv)
@@ -140,6 +160,44 @@ with tempfile.TemporaryDirectory() as directory,sync_playwright() as api,context
         def stations():
             return page.evaluate("async()=> (await import('./layout.js')).stations().map(p=>p.id)")
         assert not stations(),stations()
+        expected=[] if aisle else sorted(old)
+        if rush:
+            def commute():
+                result=page.evaluate("""async()=>{
+                    const {latest,sync,tick,people,seats,passage,render,scene,camera}=await import('./room.js');
+                    const crew=latest.people.map(p=>({actor:p.name,job:1,phase:'เขียนเอกสาร'}));
+                    sync({...latest,crew});
+                    let waits=0;
+                    for(let t=50;t<=28000;t+=50){
+                        tick(t);
+                        waits+=people.filter(a=>a.label.dataset.avoid==='wait').length
+                    }
+                    render.render(scene,camera);
+                    const seated=people.filter((a,i)=>a.pose>.95&&Math.hypot(a.node.position.x-seats[i].x,a.node.position.z-seats[i].z)<.1).length;
+                    return {seated,waits,agreements:passage.exchanges}
+                }""")
+                print('Commute',result,flush=True)
+                assert result['seated']==10 and result['agreements']>0
+                return result
+            before=commute()
+        elif aisle:
+            # Repeat a traversal through the same narrow gap. Measure how many
+            # locations across the lane are usable before and after the move.
+            def clearance(visit):
+                return page.evaluate("""async visit=>{
+                    const {walkingLane,people}=await import('./room.js');
+                    const {observeWalk,requestRepair}=await import('./layout.js');
+                    const walker={node:{position:{x:0,z:1.8}}};
+                    if(visit){
+                        for(const t of [1,4,7]){
+                            observeWalk(walker,'clear',{x:0,z:0},t,.05,people,walkingLane,false);
+                            requestRepair(false);
+                        }
+                    }
+                    return Array.from({length:11},(_,i)=>walkingLane((i-5)*.23,1.8)).filter(Boolean).length
+                }""",visit)
+            before=clearance(True)
+            assert not repairs
         shot('held')
         if '--manual' in sys.argv:
             page.click('#settings')
@@ -155,7 +213,7 @@ with tempfile.TemporaryDirectory() as directory,sync_playwright() as api,context
             page.click('#saveFloor')
             page.wait_for_selector('#prefs[open]')
             assert not repairs and not errors and office.get('floorPlan')!=old
-            assert sorted(stations())==sorted(old)
+            assert sorted(stations())==expected
             print('Manual repair, undo and save OK')
             sys.exit(0)
         deadline=time.monotonic()+155
@@ -163,15 +221,23 @@ with tempfile.TemporaryDirectory() as directory,sync_playwright() as api,context
             page.wait_for_timeout(150)
             drain()
         assert not errors and repairs,errors
-        assert repairs[0]['model']==office.available[0],repairs
+        assert repairs[0]['model']==(None if '--offline' in sys.argv else office.available[0]),repairs
         new=office.get('floorPlan')
         assert new.keys()==old.keys() and sum(old[k]!=new[k] for k in old)==1,new
-        assert sorted(stations())==sorted(old)
+        assert sorted(stations())==expected
         shot('repaired')
         page.reload()
         page.wait_for_selector('body.ready')
-        assert sorted(stations())==sorted(old) and office.get('floorPlan')==new
+        assert sorted(stations())==expected and office.get('floorPlan')==new
         assert not errors,errors
+        if rush:
+            after=commute()
+            assert after['waits']<before['waits']
+            shot('after-commute')
+        elif aisle:
+            after=clearance(False)
+            print('Clear lane samples',before,'->',after)
+            assert after>before
         print('Verified saved placement after reload',new)
         sys.exit(0)
     if '--repair' in sys.argv:
