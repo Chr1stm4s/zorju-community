@@ -90,6 +90,12 @@ export function resetJoint(item){
   joint.rotation.set(0,0,0);joint.position.copy(joint.userData.origin);
   joint.material.emissiveIntensity=0
  }
+ if(item?.lift)extend(item.lift)
+}
+function extend({rod,driver}){
+ const gap=driver.position.y-driver.userData.origin.y;
+ rod.visible=gap>1e-6;
+ rod.scale.y=Math.max(.0000001,gap)
 }
 function moveParts(item,pose){
  for(const {part,values} of pose.joints){
@@ -99,6 +105,7 @@ function moveParts(item,pose){
   joint.position.copy(joint.userData.origin).add(new V(x,y,z).multiplyScalar(.01));
   joint.material.emissive.setHSL(hue/360,.9,.52);joint.material.emissiveIntensity=power*.009
  }
+ if(item.lift)extend(item.lift)
 }
 // Two links per arm. Solve the elbow triangle in body space with an outward bend pole.
 function reach(arm,point,side,w){

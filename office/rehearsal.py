@@ -86,6 +86,8 @@ def inspect_result(data):
     for k in ('miss','grips','frames','tries','jumps','paired'):
         if type(data.get(k))!=int or not 0<=data[k]<=2**53-1:raise ValueError()
     if not data['frames'] or not data['tries']:raise ValueError()
+    extra=data.get('subframes',0)
+    if type(extra)!=int or not 0<=extra<=2**53-1 or type(data.get('between',False))!=bool:raise ValueError()
     for k,low,high in [('angle',0,6.284),('offset',-.07,.1),('lean',-10,10),
                        ('peak',0,100),('worst',0,100),('at',0,1e10)]:
         if type(data.get(k)) not in (int,float) or not low<=data[k]<=high:raise ValueError()
@@ -248,7 +250,7 @@ class Studio:
         contact=any(f[k][0]>=0 and f[k][3]<=0 for f in original['frames'] for k in ('left','right'))
         goal=intent or original['action']
         draft=dict(item)
-        totals=dict(attempts=0,tries=0,checked=0)
+        totals=dict(attempts=0,tries=0,checked=0,subframes=0)
         failures=[]
         best={}
         designs=set()
@@ -296,7 +298,7 @@ class Studio:
         progress={}
         parts=item['parts']
         stance=None
-        frames=tries=0
+        frames=tries=subframes=0
         changed=set()
         while True:
             if not current():raise work.Blocked('หยุดซ้อมท่าแล้ว')
@@ -309,6 +311,7 @@ class Studio:
             trial=dict(item,parts=parts,motion=clip,use='motion',stance=stance)
             data=self.render(trial,actor,current)
             frames+=data['frames']
+            subframes+=data.get('subframes',0)
             tries+=data['tries']
             if not current():raise work.Blocked('หยุดซ้อมท่าแล้ว')
             fixes=[]
@@ -317,19 +320,20 @@ class Studio:
             if data['miss']:fixes.append(f"Missed {data['miss']} contacts ({data['which']}).")
             if data['peak'] or data['collision']:
                 fixes.append(f"{data['collision']} clips at {data['at']:.2f}s on part {data.get('part')}.")
+            if data.get('between'):fixes.append('Contact occurred between frames. Adjust the motion path or timing.')
             if data['jumps']:fixes.append('Hand jumps.')
             if data.get('mechanismMissing'):fixes.append('Missing movement of the required mechanism.')
             if data.get('bad') and not fixes:fixes.append('Unsafe frame.')
             verdict=None
             if not fixes:
-                notify(f"ตรวจครบ {data['frames']} เฟรม · กำลังประเมินท่าทาง")
+                notify(f"ตรวจ {data['frames']} เฟรมและระหว่างเฟรมอีก {data.get('subframes',0)} ครั้ง · กำลังประเมินท่าทาง")
                 verdict=see(model,clip,data)
                 if verdict:fixes.append(verdict['issue']+' '+verdict['fix'] if isinstance(verdict,dict) else verdict)
             if not current():raise work.Blocked('หยุดซ้อมท่าแล้ว')
             if not fixes:
                 report={k:data[k] for k in ('angle','offset','lean','frames','grips')}
                 report.update(vision=verdict is not None,attempts=attempt,tries=tries,size=item['size'],
-                              checked=frames,fps=60,reshaped=sorted(changed),meshes=data.get("meshes",0))
+                              checked=frames,subframes=subframes,fps=60,reshaped=sorted(changed),meshes=data.get("meshes",0))
                 item['parts']=parts
                 return dict(clip,review=report,id=uuid.uuid4().hex)
             notify('กำลังประเมินว่าจะลองท่าใหม่หรือปรับรูปทรง')
@@ -375,6 +379,7 @@ class Studio:
                 stance=None
             else:
                 notify('กำลังปรับท่าและจุดจับแล้วซ้อมใหม่')
+                if action=='refit' and clip.get('mechanism'):break
                 if action=='refit':
                     revision=refit(clip,parts)
                     stance=None
@@ -385,4 +390,4 @@ class Studio:
                 clip=revision
         issue=dict(problem=' '.join(fixes)[:450],collision=data['collision'],
                    score=round(data['peak']*12+data['miss']/max(1,data['grips'])+data['worst']*2+data['jumps']*.15,4))
-        raise Stalled(issue,attempts=attempt,tries=tries,checked=frames)
+        raise Stalled(issue,attempts=attempt,tries=tries,checked=frames,subframes=subframes)

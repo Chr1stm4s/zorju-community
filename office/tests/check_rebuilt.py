@@ -30,14 +30,26 @@ with sync_playwright() as api:
               motion=dict(version=2,action='sit',support='seat',cycles=1,tracks=[],
                           frames=[dict(ms=700,left=[-1,0,0,0],right=[-1,0,0,0],body=[0,0,0],look=[0,0])]))
     assert not check(seat)['bad']
-    for name in ['tower','house']:
+    for name in ['tower','house','sun','garden']:
         obj=json.loads((fixtures/(name+'-rebuilt.json')).read_text(encoding='utf8'))
         clip=obj['motion']
         obj['stance']={k:clip['review'][k] for k in ('angle','offset','lean')}
         stats=check(obj)
         assert not stats['bad'] and stats['paired'] and stats['miss']==0
         effect=clip['mechanism']
-        assert abs(effect['rotation'])>=90 if name=='tower' else effect['lift']>=10
+        if 'groups' in effect:
+            assert stats['subframes']>0
+            assert len(effect['groups'])==4 and effect['groups'][-1]['lift']>=20
+            signs={g['rotation']>0 for g in effect['groups'] if g['rotation']}
+            assert signs=={True,False}
+            # Right amplitude but reversed rotation must fail too.
+            reverse=effect['groups'][0]['parts']
+            for track in clip['tracks']:
+                if track['part'] in reverse:
+                    for key in track['keys']:key[2]*=-1
+            assert check(obj)['mechanismMissing']
+        else:
+            assert abs(effect['rotation'])>=90 if name=='tower' else effect['lift']>=10
         for track in clip['tracks']:
             if track['part'] in effect['parts']:
                 for key in track['keys']:key[2]=key[5]=0

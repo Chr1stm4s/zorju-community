@@ -4,7 +4,7 @@ import * as T from './three.module.js';
 import {tree} from './contact.js';
 
 const V=T.Vector3,eps=1e-7,cache=new WeakMap();
-function surface(geometry){
+export function surface(geometry){
  let s=cache.get(geometry);
  if(!s){
   geometry.computeBoundingBox();

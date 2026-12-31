@@ -83,8 +83,27 @@ function articulated(spec,limit){
    node=attach(g,material);node.position.copy(pivot);node.userData.origin=pivot;
    root.joints.set(id,node)
   }else fixed.push(g);
-  root.surfaces.push({node,vertices:g.attributes.position,box:g.boundingBox.clone()})
+  const circular=['sphere','cylinder','cone'].includes(part.shape)&&part.tilt===0&&part.size[0]===part.size[2];
+  root.surfaces.push({node,vertices:g.attributes.position,box:g.boundingBox.clone(),circular})
  });
+ // The automatic lift spans the gap between stacked levels. Its full
+ // rendered cylinder participates in the same mesh and sweep queries.
+ const lift=clip.mechanism?.groups?.at(-1);
+ if(lift?.lift>0){
+  const driven=lift.parts.map(i=>root.joints.get(i));
+  const driver=driven[0],origin=driver.userData.origin.clone();
+  origin.y=Math.min(...driven.map(n=>n.userData.origin.y+n.geometry.boundingBox.min.y));
+  const g=new T.CylinderGeometry(.033,.033,1,16).toNonIndexed();
+  g.translate(0,.5,0);g.computeBoundingBox();
+  const paint=new T.MeshStandardMaterial({color:0xd99a43,metalness:.28,roughness:.36});
+  paint.userData.roomOnly=true;
+  const rod=attach(g,paint);
+  rod.userData.origin=origin;rod.position.copy(origin);
+  rod.scale.y=.0000001;rod.visible=false;
+  root.lift={rod,driver};
+  root.joints.set(root.surfaces.length,rod);
+  root.surfaces.push({node:rod,vertices:g.attributes.position,box:g.boundingBox.clone(),extension:true})
+ }
  if(fixed.length){
   attach(mergeGeometries(fixed,false),finish);
   fixed.forEach(g=>g.dispose())

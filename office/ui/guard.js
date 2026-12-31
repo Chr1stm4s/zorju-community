@@ -1,34 +1,17 @@
 import * as T from './three.module.js';
-import {nearest} from './contact.js';
 import {actorCheck} from './mesh-contact.js';
-import {perform,relax,resetJoint} from './motion.js';
+import {mechanismCheck} from './sweep.js';
+import {perform,relax,resetJoint,trialTimes} from './motion.js';
 
 const V=T.Vector3;
-// Probe extremal vertices on moving parts. Existing joints may be embedded
-// by design, so compare against the unanimated depth instead of forbidding it.
-function probes(item){
- const result=[];
- for(const [id,node] of item.joints){
-  const surface=item.surfaces[id],points=new Set();
-  for(const k of ['X','Y','Z'])for(const sign of [1,-1]){
-   const v=surface.vertices,coord='get'+k;
-   let index=0;
-   for(let i=1;i<v.count;i++)if(sign*v[coord](i)>sign*v[coord](index))index=i;
-   points.add(index)
-  }
-  for(const index of points)result.push({id,node,point:new V().fromBufferAttribute(surface.vertices,index),base:new Map()})
- }
- return result
-}
-
-// Same checks in the offline rehearsal, the turntable and the live office.
-// Work in body space so camera zoom, stage scale and room position don't affect depth.
+// The same solver and surfaces are used for rehearsal and live playback.
 export function inspector(item,clip){
- const surfaces=item.surfaces,actor=actorCheck(),moving=probes(item);
- return function inspect(rig,t){
+ const surfaces=item.surfaces,actor=actorCheck(),mechanism=mechanismCheck(item,clip);
+ let last=null;
+ function measure(rig,t){
   rig.node.updateWorldMatrix(true,true);
+  const frame=mechanism.capture(rig);
   let peak=0,collision='',at=0,part=-1;
-  // Project every moving vertex onto the floor normal, even when tilted.
   for(const [id,node] of item.joints){
    const m=node.matrix.elements,v=surfaces[id].vertices;
    let low=Infinity;
@@ -36,24 +19,33 @@ export function inspector(item,clip){
     low=Math.min(low,m[1]*v.getX(i)+m[5]*v.getY(i)+m[9]*v.getZ(i)+m[13]);
    if(-low-.001>peak){peak=-low-.001;part=id;collision='part '+id+' through floor';at=t}
   }
-  // Detect new intersections with neighbouring pieces.
-  for(const probe of moving){
-   const {id,point,base}=probe;
-   const bodyPoint=point.clone().applyMatrix4(surfaces[id].toBody);
-   for(const [k,other] of surfaces.entries()){
-    if(k===id)continue;
-    const hit=nearest(other,bodyPoint,0);
-    if(!hit||hit.distance>=0)continue;
-    if(t===0)base.set(k,-hit.distance);
-    const extra=-hit.distance-(base.get(k)||0)-.045;
-    if(extra>peak){peak=extra;part=id;collision='part '+id+' into '+k;at=t}
-   }
-  }
+  const clash=mechanism.hit(frame,t);
+  if(!peak&&clash)({peak,collision,part,at}=clash);
   const inv=rig.body.matrixWorld.clone().invert();
   const body=actor(rig,surfaces);
   if(body.peak>peak){peak=body.peak;collision=body.collision;part=body.part;at=t}
   const hands=rig.arms.map(arm=>new V().setFromMatrixPosition(arm.userData.palm.matrixWorld).applyMatrix4(inv));
-  return {peak,collision,part,at,hands,meshes:body.count}
+  return {peak,collision,part,at,hands,meshes:body.count,frame,t}
+ }
+ return function inspect(rig,t){
+  const end=measure(rig,t);
+  let extra=0;
+  function between(a,b){
+   if(b.t-a.t<=1e-8||!mechanism.split(a.frame,b.frame))return null;
+   // Evaluate the real easing curves and solve the elbows again. Interpolating
+   // the two rendered arm poses would miss curved paths and full revolutions.
+   const mid=(a.t+b.t)*.5;
+   relax(rig);perform(rig,item,clip,mid);
+   const probe=measure(rig,mid);extra++;
+   if(probe.peak)return probe;
+   return between(a,probe)||between(probe,b)
+  }
+  const hit=last&&!last.peak&&!end.peak&&last.t<t?between(last,end):null;
+  last=end;
+  if(extra){relax(rig);perform(rig,item,clip,t);rig.node.updateWorldMatrix(true,true)}
+  const result=hit||end;
+  return {peak:result.peak,collision:result.collision,at:result.at,part:result.part,
+          hands:end.hands,meshes:end.meshes,extra,between:!!hit}
  }
 }
 
@@ -66,16 +58,26 @@ export function guardedPose(rig,item,clip,time){
   return {index,...watch.check(rig,t)}
  }
  if(!watch||watch.rig!==rig||watch.clip!==clip||watch.time>time){
-  watch={check:inspector(item,clip),rig,clip,time:0,safe:null,frames:0};
+  const timeline=trialTimes(clip);
+  watch={check:inspector(item,clip),rig,clip,time:0,safe:null,frames:0,timeline,next:timeline.next(),fault:null};
   watches.set(item,watch);
-  if(!draw(0).peak)watch.safe=0
  }
- const result=draw(time);
+ // Low refresh rates must not skip a key or a complete round trip. Latch
+ // a fault until the interaction restarts instead of jumping over a barrier.
+ let result=watch.fault,extra=0;
+ while(!result&&!watch.next.done&&watch.next.value<time){
+  const t=watch.next.value;
+  watch.next=watch.timeline.next();
+  if(t<=watch.time&&watch.safe!==null)continue;
+  const r=draw(t);extra+=1+r.extra;
+  if(r.peak)result=r;else watch.safe=t
+ }
+ if(!result)result=draw(time);
  watch.time=time;watch.frames++;
- const status=item.userData.guard={frames:watch.frames,collision:result.collision,held:!!result.peak};
+ const status=item.userData.guard={frames:watch.frames,collision:result.collision,held:!!result.peak,
+   extra:extra+result.extra,at:result.at};
  if(!result.peak){watch.safe=time;return result.index}
- // A display can run faster than the rehearsal or render at fractional times.
- // Never submit a bad pose. Recheck the last safe pose in the current transform.
+ watch.fault=result;
  if(watch.safe!==null){
   const previous=draw(watch.safe);
   if(!previous.peak)return previous.index

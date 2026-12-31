@@ -62,6 +62,9 @@ def rebuild(model,item,goal,failures,paired,current):
     if not current():raise work.Blocked('หยุดซ้อมท่าแล้ว')
     if model not in work.models():raise work.Blocked('รอโมเดลในเครื่องเพื่อออกแบบใหม่')
     clip=item['motion']
+    if clip.get('mechanism',{}).get('groups'):
+        import kinetics
+        return kinetics.rebuild(model,item,goal,failures,current)
     if clip['support']=='seat' or not any(f[k][0]>=0 for f in clip['frames'] for k in ('left','right')):
         parts=maker.design(model,item['name'][:200],f"Rebuild for {goal[:180]}. Avoid {failures[-1]}.")
         fresh=motion.compose(model,item['name'],parts,goal,current,feedback=str(failures[-1]))

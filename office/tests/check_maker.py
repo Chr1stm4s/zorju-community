@@ -33,6 +33,7 @@ with tempfile.TemporaryDirectory() as directory,sync_playwright() as api,context
     if '--verify' in sys.argv:
         import rehearsal
         assert '--local' not in sys.argv
+        cleanup.enter_context(patch.object(rehearsal.redesign,'rebuild',side_effect=AssertionError('unexpected rebuild')))
         cleanup.enter_context(patch.object(rehearsal,'see',return_value=None))
         def choose(model,item,clip,measurements,issues,history,goal):
             if '--repair' not in sys.argv:return dict(action='rewrite',lean=0)
@@ -227,6 +228,17 @@ with tempfile.TemporaryDirectory() as directory,sync_playwright() as api,context
         sys.exit(0)
     page.click('#settings')
     page.click('#openMaker')
+    if '--kinetic' in sys.argv:
+        assert '--local' in sys.argv
+        page.select_option('#artMethod','kinetic')
+        create(sys.argv[sys.argv.index('--kinetic')+1],'กลไกแสงดาว','kinetic')
+        item=next(iter(office.get('objects').values()))
+        (shots/'generated.json').write_text(json.dumps(item,ensure_ascii=False),encoding='utf8')
+        score=item['motion']
+        assert len(score['mechanism']['groups'])>=2 and score['review']['grips'] and not errors
+        print('kinetic creation OK',score['review'])
+        browser.close()
+        sys.exit(0)
     if '--local' in sys.argv:
         create('วงล้อหมุนเสี่ยงโชคบนแท่นไม้ สีสดใส มีปุ่มหมุนตรงกลาง','วงล้อนำโชค','wheel')
     else:

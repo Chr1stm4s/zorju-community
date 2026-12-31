@@ -68,7 +68,7 @@ function render(){
     '✓ ซ้อมผ่าน · '+(r.redesigns?'ออกแบบใหม่ '+r.redesigns+' ครั้ง · ':'')+r.attempts+' รอบ · '+(r.reshaped?.length?'ปรับรูปทรง '+r.reshaped.length+' ชิ้น · ':'')+
    'ตรวจ '+(r.checked||r.frames)+' เฟรม'+(r.fps?' ที่ '+r.fps+' fps':'')+
    (r.grips?' · สัมผัส '+r.grips+' จุด':'')+' · '+
-   (r.meshes?'ผิวจริง '+r.meshes+' ส่วน · ':'')+(r.vision?'AI ดูภาพ 2 มุมและตรวจระยะ':'ตรวจระยะ 3D เท่านั้น'));
+   (r.subframes?'เช็กเพิ่มระหว่างเฟรม '+r.subframes+' ครั้ง · ':'')+(r.meshes?'ผิวจริง '+r.meshes+' ส่วน · ':'')+(r.vision?'AI ดูภาพ 2 มุมและตรวจระยะ':'ตรวจระยะ 3D เท่านั้น'));
   $('motionInfo').append(report)
  }
  $('testMotion').hidden=!art?.motion;
@@ -124,7 +124,7 @@ $('invent').onclick=()=>{
  if(!brief&&!id){notice('ลองบอกสีและรูปทรง หรือเลือกพนักงานให้ช่วยคิด');return}
  if(busy)return;
  busy=true;preview=null;refresh();render();notice('กำลังเตรียมแบบ…');
- send('makeObject',{actor:id,model:$('artModel').value,brief,size:$('artSize').value,free:$('artMethod').value==='free'})
+ send('makeObject',{actor:id,model:$('artModel').value,brief,size:$('artSize').value,free:$('artMethod').value==='free',kinetic:$('artMethod').value==='kinetic'})
 };
 $('cancelMake').onclick=()=>send('cancelObject');
 $('saveArt').onclick=()=>{

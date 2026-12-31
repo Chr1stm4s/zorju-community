@@ -33,6 +33,22 @@ export function updateSurfaces(item,body){
 }
 // Rigid transforms are expressed in the employee's body coordinates, including in previews.
 export function nearest(s,at,limit=Infinity){
+ // Distances require a rigid frame. Bake just the extension of a lift
+ // into its distance-query vertices. Triangle collision uses the real matrix.
+ if(s.extension){
+  const h=s.node.scale.y;
+  if(!s.node.visible)return null;
+  const toBody=s.toBody.clone().scale(new V(1,1/h,1));
+  const local=toBody.clone().invert();
+  const box=s.box.clone();box.max.y*=h;
+  if(box.distanceToPoint(at.clone().applyMatrix4(local))>limit)return null;
+  if(s.metric?.h!==h){
+   const vertices=s.vertices.clone();
+   for(let i=0;i<vertices.count;i++)vertices.setY(i,vertices.getY(i)*h);
+   s.metric={vertices,h,box}
+  }
+  s=Object.assign(s.metric,{local,toBody})
+ }
  const p=at.clone().applyMatrix4(s.local);
  if(s.box.distanceToPoint(p)>limit)return null;
  s.tree??=tree(s.vertices);

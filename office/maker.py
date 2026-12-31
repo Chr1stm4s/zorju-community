@@ -135,12 +135,17 @@ class Maker:
         office.emit('making',model=model,voice=bool(msg.get('voice')))
         def run():
             try:
-                parts=design(model,brief,context,msg.get('free') is True)
+                clip=None
+                if msg.get('kinetic') is True:
+                    import kinetics
+                    office.emit('motionProgress',text='กำลังออกแบบกลไกและจังหวะของแต่ละชั้น…')
+                    parts,clip=kinetics.create(model,brief,size,lambda:self.active==token and not office.stop.is_set())
+                else:parts=design(model,brief,context,msg.get('free') is True)
                 result={'id':'art'+token,'parts':parts}
                 if self.active!=token or office.stop.is_set():return
                 office.emit('motionProgress',text='กำลังคิดวิธีใช้และออกแบบท่าทาง…')
                 try:
-                    clip=motion.compose(model,brief,parts,context,lambda:self.active==token and not office.stop.is_set())
+                    clip=clip or motion.compose(model,brief,parts,context,lambda:self.active==token and not office.stop.is_set())
                     item=dict(parts=parts,motion=clip,name=brief,size=size)
                     result['motion']=self.rehearse(token,model,item,actor,context or brief)
                     result['parts']=item['parts']
