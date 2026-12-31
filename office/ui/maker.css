@@ -1,0 +1,30 @@
+#openMaker,#maker .makePrimary{display:block;width:100%;padding:11px 9px;border-radius:12px;background:#215e4f;color:#fff8e8;box-shadow:0 3px #113f36;margin:10px 0 14px}
+#maker{width:min(870px,95vw);background:#fff8e8;color:#264b40;box-shadow:0 7px 0 #c88b57,0 24px 64px #051e29a0;scrollbar-width:thin}
+#maker .top{margin-bottom:16px}
+.bench{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:26px}
+.stage{isolation:isolate;position:relative;width:100%;aspect-ratio:560/490;overflow:hidden;border-radius:24px;background:radial-gradient(ellipse at 48% 44%,#49736b,#274e4b 65%,#163537);color:#fff5d9}
+.stage:before{content:"";position:absolute;z-index:-1;inset:62% 13% 8%;border-radius:50%;background:radial-gradient(ellipse,#092c2d66,transparent 69%);border:1px solid #ffdfa760;box-shadow:0 0 0 7px #ffdeb412}
+.stage:after{content:"✦";color:#ffe899;position:absolute;right:8%;top:8%;text-shadow:-12px 15px 1px #f9ffb6;pointer-events:none}
+#turntable{display:block;width:100%;cursor:grab;touch-action:none}
+#turntable:active{cursor:grabbing}
+#objectTag{position:absolute;left:15px;top:14px;font-size:13px;max-width:79%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none}
+#emptyObject{display:grid;place-content:center;text-align:center;height:100%;font-size:14px}
+#emptyObject strong{font-size:60px;color:#fee5a0}
+#spinHelp{display:block;text-align:center;margin-top:7px}
+#maker .makerTabs,#maker .makerPair{display:flex;gap:9px}
+#maker .makerTabs{background:#f2e8d2;border-radius:15px;padding:5px}
+.makerTabs button{font-size:15px;flex:1;white-space:nowrap;padding:8px;background:none}
+.makerTabs button[aria-pressed=true]{background:#fffef5;box-shadow:0 2px 4px #48200625}
+#maker select,#maker textarea,#maker input{font-size:15px;color:#234639;padding:8px}
+#maker small{font-size:13px;line-height:1.4}
+#makeStatus{margin-top:14px;color:#8a4b20;font-size:14px}
+#maker button:disabled{opacity:.54;cursor:default}
+#maker .toolrow{display:flex;gap:6px;flex-wrap:wrap}
+#maker .toolrow button{padding:7px 10px;font-size:14px;background:#e0ebd6}
+#maker #deleteArt{margin-left:auto;background:#f7dcc7;color:#923c23}
+#maker #deskSummary{font-size:15px;background:#e6edd7;margin:12px 0}
+#maker #keepArt{padding-top:5px;border-top:1px solid #deceab}
+#maker #cancelMake{font-size:13px;padding:6px 9px}
+#customPiece{max-width:155px}
+@media(max-width:970px){#floorTools>div+div{flex-wrap:wrap;width:95vw}#floorHint{width:100%;max-width:none;text-align:center}}
+@media(max-width:760px){.bench{gap:12px}#maker{padding:15px}.makerTabs button{font-size:13px;padding:6px 2px}#maker .makerPair{gap:4px}}

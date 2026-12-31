@@ -1,3 +1,4 @@
+import {openMaker,makerEvent} from './maker.js';
 import {initFloor,layoutSaved,editing} from './layout.js';
 import {rebuild} from './room.js';
 import {initClimate,openClimate,climateState,weather,skySaved} from './climate.js';
@@ -14,7 +15,7 @@ function clock(){$('clock').textContent=new Date().toLocaleTimeString('th-TH',{h
 clock();setInterval(clock,15000);
 function prefs(){
  stopReplay();
- if(editing()||$('skyPanel').open||!state||$('prefs').open||$('welcome').open)return;
+ if(editing()||$('maker').open||$('skyPanel').open||!state||$('prefs').open||$('welcome').open)return;
  const p=state.prefs;loadPrefs(state,send);
  for(const id of ['owner','intro','roots'])$(id).value=p[id]||'';
  $('officeName').value=p.office||'Zorju';
@@ -29,7 +30,9 @@ function prefs(){
   select.value=person.model||'';
   const edit=document.createElement('button');edit.type='button';edit.textContent='แต่งตัว';edit.setAttribute('aria-label','แต่งตัวให้ '+person.name);
   edit.onclick=()=>restyle(state,send,person.id);
-  label.append(select,edit);$('employees').append(label)
+  const desk=document.createElement('button');desk.type='button';desk.textContent='จัดโต๊ะ';desk.setAttribute('aria-label','จัดโต๊ะให้ '+person.name);
+  desk.onclick=()=>openMaker(person.id);
+  label.append(select,edit,desk);$('employees').append(label)
  }
  $('model').replaceChildren(...(state.models.length?state.models:['']).map(x=>new Option(x||'ยังไม่ได้เลือก',x)));
  if(p.model&&state.models.includes(p.model))$('model').value=p.model;
@@ -54,6 +57,8 @@ $('dismiss').onclick=()=>$('preview').close();$('preview').onclose=()=>{if(!$('p
 window.onkeydown=e=>{if(e.ctrlKey&&e.key===','){e.preventDefault();prefs()}};
 $('getBrain').onclick=()=>openPicker('library',state.models,$('model').value,send,()=>{});
 function receive(m){
+ if(m.event==='state')makerEvent(m,send);
+ if(['making','made','makerError','makerSaved'].includes(m.event))return makerEvent(m,send);
  if(m.event==='catalog'||m.event==='download')return modelEvent(m);
  if(m.event==='state'&&$('prefs').open){
   for(const select of document.querySelectorAll('#model,#employees select')){

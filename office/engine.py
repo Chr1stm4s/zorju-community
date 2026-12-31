@@ -12,7 +12,7 @@ def summary(x):
     parts=re.split(r'[\n.!?]+',x)
     return ' · '.join(v.strip() for v in parts if v.strip())[:160]
 
-import life,atelier,model_store,handoff,sheets,forms,activity_view
+import maker,life,atelier,model_store,handoff,sheets,forms,activity_view
 
 class Office:
     def __init__(self,path,emit):
@@ -24,6 +24,7 @@ class Office:
         self.model_store=model_store.Manager(self)
         self.stylist=atelier.Stylist(self)
         self.life=life.Life(self)
+        self.maker=maker.Maker(self)
         self.lock=threading.RLock()
         self.db=sqlite3.connect(path/'office.db',check_same_thread=False,isolation_level=None)
         self.db.row_factory=sqlite3.Row
@@ -98,6 +99,7 @@ class Office:
         hints=' '.join(labels)[:220]
         if self.get('hints','')!=hints:self.set('hints',hints)
         self.emit('state',prefs=self.profile(),people=self.people(),
+            objects=self.get('objects',{}),deskArt=self.get('deskArt',{}),
             floorPlan=self.get('floorPlan',{}),atmosphere=self.get('atmosphere',{}),dressModes=self.get('dressModes',{}),
             roomStyle=self.get('roomStyle'),wardrobe=self.get('wardrobe',{}),stylist=atelier.smallest(self.available),crew=self.roster.view(),tools=built,packages=self.rack.status(),free_tools=free,windows_apps=native,form=self.get('last_form'),jobs=[
             {k:v for k,v in j.items() if k not in ('brief','file')}|{'hasFile':bool(j['file'])} for j in self.jobs()],
@@ -135,7 +137,7 @@ class Office:
             if str(m.get('avatar')) not in ('0','1','2','3') or str(m.get('look')) not in tuple('01234567'):
                 return error('เลือกตัวละครและสีเสื้ออีกครั้ง')
             if not first and m.get('initial'):return error('ออฟฟิศนี้มีพนักงานแล้ว')
-            desk='หนังสือ' if re.search('อ่าน|เขียน|หนังสือ',skill) else 'โคมไฟ' if re.search('วาด|ออกแบบ|ภาพ',skill) else 'ต้นไม้'
+            desk='auto'
             if any(k in m and not atelier.valid(kind,m[k]) for k,kind in [('roomStyle','room'),('costume','person')]):
                 return error('เลือกสไตล์ใหม่อีกครั้ง')
             if m.get('mode','manual') not in life.MOODS:return error('เลือกบุคลิกใหม่')
@@ -167,7 +169,7 @@ class Office:
         if self.sql('SELECT id FROM people WHERE name=?',name):
             return self.reply('มี '+name+' ในทีมแล้ว')
         style=next((i for i,color in enumerate(['เขียว','น้ำเงิน','ส้ม','ม่วง','เหลือง','แดง','ฟ้า','ชมพู']) if color in skill),len(self.people())%8)
-        desk='หนังสือ' if re.search('อ่าน|เขียน|หนังสือ',skill) else 'โคมไฟ' if re.search('วาด|ออกแบบ|ภาพ',skill) else 'ต้นไม้'
+        desk='auto'
         self.sql('INSERT INTO people(name,skill,look,desk) VALUES(?,?,?,?)',name,skill[:120],str(style),desk)
         self.set('names',' '.join(p['name'] for p in self.people()))
         self.focus=name
@@ -454,9 +456,16 @@ class Office:
             if rule not in rules:rules.append(rule)
             self.set('rules',rules)
             return self.reply('รับงานทุกวัน เวลา %02d นาฬิกา %02d นาที ระหว่างเปิดออฟฟิศ'%(hour,minute))
-        if re.search('โต๊ะ',key) and re.search('จัด|เปลี่ยน|วาง|เพิ่ม|เก็บ',key) and self.focus in [p['name'] for p in self.people()]:
-            style=next((x for x in ('โคมไฟ','หนังสือ','ต้นไม้','เรียบ') if x in key),'เรียบ' if 'เก็บ' in key else 'ต้นไม้')
-            self.sql('UPDATE people SET desk=? WHERE name=?',style,self.focus)
+        actor=next((p for p in self.people() if p['name']==self.focus),None)
+        build=re.match(r'^(?:ช่วย)?(?:ออกแบบ|สร้าง|ประดิษฐ์)\s*(?:เฟอร์นิเจอร์|ของตกแต่ง|ของแต่งโต๊ะ|ของประดับ)\s*(.*)',text)
+        if build and actor:
+            try:self.maker.generate(dict(actor=actor['id'],brief=build[1],voice=True))
+            except work.Blocked as e:return self.reply(str(e))
+            except ValueError:return self.reply('ลองบอกลักษณะสั้น ๆ อีกครั้ง')
+            return self.reply('กำลังออกแบบให้ ลองดูตัวอย่างในโรงประดิษฐ์ได้เลย')
+        if re.search('โต๊ะ',key) and re.search('จัด|เปลี่ยน|วาง|เพิ่ม|เก็บ',key) and actor:
+            style=next((x for x in ('โคมไฟ','หนังสือ','ต้นไม้','เรียบ') if x in key),'เรียบ' if 'เก็บ' in key else 'auto')
+            maker.style(self,actor,style,'' if style=='เรียบ' else None)
             self.state()
             return self.reply('จัดโต๊ะใหม่แล้ว')
         if key.startswith(('ขอฟัง','เปิดเสียงทีม','ฟังทีม','ฟังการประชุม')):
@@ -758,6 +767,7 @@ class Office:
             self.state()
             j=self.job()
             if j and j['file']:self.preview(j,True)
+        elif action in ('makeObject','cancelObject','storeObject','dropObject','setDesk'):self.maker.dispatch(m)
         elif action in ('layoutSave','skySave','weather','gallery','shareDesign'):self.life.dispatch(m)
         elif action=='styleSave':atelier.save(self,m)
         elif action=='inspire':self.stylist.start(m)

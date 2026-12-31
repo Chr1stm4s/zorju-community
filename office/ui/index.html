@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; frame-src 'self' about:">
-<link rel="icon" href="data:,"><title>Zorju • ออฟฟิศของเรา</title><link rel="stylesheet" href="room.css"><link rel="stylesheet" href="creator.css"><link rel="stylesheet" href="life.css"></head>
+<link rel="icon" href="data:,"><title>Zorju • ออฟฟิศของเรา</title><link rel="stylesheet" href="room.css"><link rel="stylesheet" href="creator.css"><link rel="stylesheet" href="life.css"><link rel="stylesheet" href="maker.css"></head>
 <body><main id="office"><canvas id="scene"></canvas><div id="words"></div></main>
 <header><span class="mark"><svg viewBox="0 0 36 36"><path d="M17 32Q20 13 3 13Q2 26 17 26M18 22Q13 5 33 3Q33 21 18 22" fill="currentColor"/></svg><span id="brandName"></span></span><span id="clock"></span><span id="busy" hidden></span><div id="status"><i></i><span id="listening">กำลังเปิดออฟฟิศ</span></div><button id="settings" title="ตั้งค่า (Ctrl+,)" aria-label="ตั้งค่า"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.4"/><circle cx="15" cy="17" r="2.4"/></svg></button></header>
 <footer><div id="line" role="status">กำลังเตรียมห้องทำงาน…</div></footer>
@@ -58,11 +58,54 @@
 <div id="notice" role="status"></div>
 <button type="button" id="scanModels">ค้นหาโมเดลอีกครั้ง</button>
 </div><button type="button" id="acceptBrain">ใช้เป็นสมองเริ่มต้น</button></dialog>
+<dialog id="maker" aria-labelledby="makerTitle">
+<div class="top"><h2 id="makerTitle">✦ โรงประดิษฐ์</h2><button id="exitMaker" aria-label="ปิด">×</button></div>
+<div class="bench">
+<div>
+<div class="stage">
+<canvas id="turntable" aria-label="ตัวอย่างสามมิติ ลากเพื่อหมุน"></canvas>
+<div id="emptyObject"><strong>✧</strong>รอแบบชิ้นแรกของคุณ</div>
+<div id="objectTag"></div>
+</div>
+<small id="spinHelp">ลากที่ตัวอย่างเพื่อหมุนดูรอบชิ้นงาน</small>
+<label>คลังผลงานของฉัน<select id="artList"></select></label>
+<div class="toolrow" id="artActions"><button id="placeArt">วางในห้อง</button><button id="giftArt">ตั้งบนโต๊ะ</button><button id="deleteArt">ลบ</button></div>
+</div>
+<div>
+<div class="makerTabs"><button id="makeTab">สร้างของด้วย AI</button><button id="deskTab">โต๊ะพนักงาน</button></div>
+<div id="makePage">
+<label>ผู้ออกแบบ<select id="artisan"></select></label>
+<label>อยากให้สร้างอะไร<textarea id="idea" rows="2" maxlength="200" placeholder="เช่น โคมไฟรูปเห็ดหมวกแดงจุดขาวบนฐานไม้"></textarea></label>
+<small>เลือกพนักงานแล้วเว้นว่าง ให้คิดของแต่งโต๊ะตามบุคลิกเอง</small>
+<div class="makerPair"><label>สมองในเครื่อง<select id="artModel"></select></label>
+<label>วิธีสร้าง<select id="artMethod"><option value="stack">ประกอบทีละชั้น</option><option value="free">วางรูปทรงอิสระ</option></select></label></div>
+<button class="makePrimary" id="invent">✦ สร้างตัวอย่าง 3D</button>
+<button id="cancelMake" hidden>หยุดรอแบบนี้</button>
+<div id="keepArt" hidden>
+<div class="makerPair"><label>ชื่อผลงาน<input id="artName" maxlength="36" autocomplete="off"></label>
+<label>ขนาดในห้อง<select id="artSize"><option value="small">ของประดับ</option><option value="medium" selected>ขนาดกลาง</option><option value="large">ชิ้นใหญ่</option></select></label></div>
+<button id="saveArt" class="makePrimary">เก็บเข้าคลัง</button></div>
+</div>
+<div id="deskPage" hidden>
+<label>พนักงาน<select id="deskActor"></select></label>
+<label>ใครเป็นคนจัด<select id="deskStyle">
+<option value="auto">ให้พนักงานเลือกตามบุคลิก</option>
+<optgroup label="กำหนดบุคลิกโต๊ะแยกจากชุด"><option value="creative">สายสร้างสรรค์</option><option value="quiet">สายสงบ</option><option value="active">สายลุย</option><option value="polished">สายเนี้ยบ</option></optgroup>
+<optgroup label="จัดแบบคงที่"><option>ต้นไม้</option><option>หนังสือ</option><option>โคมไฟ</option><option>เรียบ</option></optgroup>
+</select></label>
+<section id="deskSummary"></section>
+<label>ของประดับจากคลัง<select id="deskGift"></select></label>
+<small>ของประดับจะย่อให้พอดีกับพื้นที่ข้างจอ</small>
+<button class="makePrimary" id="saveDesk">ใช้โต๊ะนี้</button>
+</div>
+<p id="makeStatus" role="status"></p>
+</div></div>
+</dialog>
 <aside id="floorTools" hidden aria-label="จัดเฟอร์นิเจอร์">
 <div><b>จัดห้อง</b><select id="piece" aria-label="เลือกเฟอร์นิเจอร์"></select>
 <button id="rotatePiece">หมุน 90°</button><button id="undoFloor">↶ ย้อนกลับ</button><button id="defaultFloor">คืนผังเดิม</button>
 <button id="cancelFloor">ยกเลิก</button><button id="saveFloor">บันทึกผัง</button></div>
-<div><span id="floorHint" role="status"></span><button data-souvenir="cat">＋ แมวนำโชค</button><button data-souvenir="globe">＋ ลูกโลก</button><button data-souvenir="cup">＋ ถ้วยรางวัล</button><button id="removePiece">เก็บเข้ากล่อง</button></div>
+<div><span id="floorHint" role="status"></span><button data-souvenir="cat">＋ แมวนำโชค</button><button data-souvenir="globe">＋ ลูกโลก</button><button data-souvenir="cup">＋ ถ้วยรางวัล</button><select id="customPiece" aria-label="เพิ่มผลงาน AI" hidden></select><button id="removePiece">เก็บเข้ากล่อง</button></div>
 </aside>
 <dialog id="skyPanel" aria-labelledby="skyHeading">
 <div class="top"><h2 id="skyHeading">แสงและฝน</h2><button id="closeSky" aria-label="ปิด">×</button></div>
@@ -91,6 +134,7 @@
 </details><p id="wsStatus" role="status"></p></dialog>
 <dialog id="prefs"><form id="setup"><div class="top"><h2>ตั้งค่าออฟฟิศ</h2><button type="button" id="close" aria-label="ปิด">×</button></div>
 <p>ใช้งานฟรีในเครื่องนี้ · Zorju Subscription ยังไม่เปิดบริการ</p>
+<button type="button" id="openMaker">✦ โรงประดิษฐ์ · สร้างของด้วย AI และจัดโต๊ะ</button>
 <div class="lifeMenu"><button type="button" id="styleRoom">ธีมห้อง · Workshop</button><button type="button" id="arrange">จัดเฟอร์นิเจอร์</button><button type="button" id="forecast">แสงและฝน</button></div>
 <label>ชื่อออฟฟิศ<input id="officeName" maxlength="32" required></label>
 <div class="fields"><label>ให้ทีมเรียกคุณว่า<input id="owner" maxlength="26" placeholder="คุณ"></label><label>สมองเริ่มต้น<select id="model"></select></label></div>

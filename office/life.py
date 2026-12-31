@@ -12,9 +12,9 @@ def mood(office,who,value):
     modes[str(who)]=value
     office.set('dressModes',modes)
 
-def valid_layout(data,employees):
+def valid_layout(data,employees,objects=()):
     if not isinstance(data,dict):return False
-    allowed={'desk'+str(x['id']) for x in employees}|{'sofa','left','right','cat','globe','cup'}
+    allowed={'desk'+str(x['id']) for x in employees}|{'sofa','left','right','cat','globe','cup'}|set(objects)
     for name,point in data.items():
         if name not in allowed or not isinstance(point,list) or len(point)!=3:return False
         if not all(type(x) in (float,int) and math.isfinite(x) and abs(x)<=500 for x in point):return False
@@ -99,7 +99,7 @@ class Life:
             with office.lock:
                 layout=op=='layoutSave'
                 data=m.get('data')
-                ok=valid_layout(data,office.people()) if layout else valid_sky(data)
+                ok=valid_layout(data,office.people(),office.get("objects",{})) if layout else valid_sky(data)
                 if ok:
                     office.set('floorPlan' if layout else 'atmosphere',data)
                     office.state()

@@ -19,13 +19,13 @@ function orient(part,[x,z,turn]){
  part.position=[x,z,turn];part.node.position.set(x,0,z);part.node.rotation.y=r;
  if(part.seat)Object.assign(part.seat,{x:x-.44*Math.sin(r),z:z-.44*Math.cos(r),cx:x,cz:z,r});
 }
-export function addPiece(id,kind,node,x,z,r,seat=null,name=''){
- const part={id,node,kind,base:r,seat,title:name||titles[id],origin:[x,z,0]};
+export function addPiece(id,kind,node,x,z,r,seat=null,name='',extent=bounds[kind]){
+ const part={id,node,kind,extent,base:r,seat,title:name||titles[id],origin:[x,z,0]};
  items.set(id,part);
  orient(part,part.origin)
 }
 function footprint(part,[x,z,t]){
- const r=part.base+t*Math.PI/2,[a,b,offset]=bounds[part.kind],c=Math.cos(r),s=Math.sin(r);
+ const r=part.base+t*Math.PI/2,[a,b,offset]=part.extent,c=Math.cos(r),s=Math.sin(r);
  return {x:x+offset*s,z:z+offset*c,axes:[[c,-s,a],[s,c,b]]}
 }
 function overlap(a,b){
@@ -73,7 +73,7 @@ export function blocked(x,z){
   if(p.kind==='sofa'){
    const s=Math.sin(p.node.rotation.y),c=Math.cos(p.node.rotation.y),a=Math.abs(dx*c-dz*s),b=dx*s+dz*c;
    if((a<1.93&&b>-.94&&b<-.22)||(a<1.23&&b>1.22&&b<2.64))return true
-  }else if(dx*dx+dz*dz<.46)return true
+  }else if(dx*dx+dz*dz<(Math.max(...p.extent)+.25)**2)return true
  }
  return false
 }
@@ -88,13 +88,17 @@ function select(part){
  $('rotatePiece').disabled=!part;
  $('removePiece').disabled=part?.kind!=='souvenir';
  if(!part)return;
- ring.scale.set(bounds[part.kind][0]*1.17,bounds[part.kind][1]*1.24,1);
- ring.position.set(0,.088,bounds[part.kind][2]);part.node.add(ring);
+ ring.scale.set(part.extent[0]*1.17,part.extent[1]*1.24,1);
+ ring.position.set(0,.088,part.extent[2]);part.node.add(ring);
  hint(part.title+' · ลากไปวาง หรือขยับด้วยปุ่มลูกศร')
 }
 function list(){
  $('piece').replaceChildren(new Option('เลือกของในห้อง',''));
  for(const item of items.values())if(item.node.visible)$('piece').add(new Option(item.title,item.id));
+ const shelf=$('customPiece');
+ shelf.replaceChildren(new Option('＋ ผลงาน AI',''));
+ for(const item of items.values())if(item.id.startsWith('art')&&!item.node.visible)shelf.add(new Option(item.title,item.id));
+ shelf.hidden=shelf.options.length<2;
  for(const b of document.querySelectorAll('[data-souvenir]'))b.disabled=!!draft?.[b.dataset.souvenir];
  $('undoFloor').disabled=!undo.length;select(chosen?.node.visible?chosen:null)
 }
@@ -119,14 +123,14 @@ function restore(plan){
  }
  list()
 }
-function add(id){
+export function add(id){
  const item=items.get(id);
  for(let j=0;j<500;j++){
   const a=j*2.4,r=.32*Math.sqrt(j);
   const p=[Math.round(10*r*Math.sin(a))/10,Math.round(10*(1+r*Math.cos(a)))/10,0];
   if(valid(item,p)){
    snapshot();draft[id]=p;orient(item,p);item.node.visible=true;
-   select(item);list();return
+   select(item);list();return true
   }
  }
  hint('ยังไม่มีพื้นที่ว่างสำหรับของชิ้นนี้')
@@ -146,6 +150,7 @@ export function initFloor(post,rebuild){
   document.body.classList.add('arranging');$('floorTools').hidden=false;
   hint('ลากโต๊ะ โซฟา หรือต้นไม้ไปวาง เลือกของสะสมเพิ่มได้');list()
  };
+ $('customPiece').onchange=e=>{if(e.target.value)add(e.target.value)};
  $('piece').onchange=e=>select(items.get(e.target.value));
  $('cancelFloor').onclick=finish;
  $('saveFloor').onclick=()=>{

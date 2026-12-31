@@ -1,6 +1,7 @@
 import {startFloor,addPiece,finishFloor,blocked,couch,editing,layoutKey} from './layout.js';
 import {lightFrame,windowPane} from './climate.js';
-import {dress,dayNumber} from './wardrobe.js';
+import {sculpture} from './solids.js';
+import {dress,dayNumber,deskStyle} from './wardrobe.js';
 import * as T from './three.module.js';
 import {RoundedBoxGeometry} from './RoundedBoxGeometry.js';
 import {mergeGeometries} from './BufferGeometryUtils.js';
@@ -124,10 +125,21 @@ function redraw(data){
  screenMat.map.needsUpdate=true
 }
 redraw(null);
-function desk(p,x,z,r,i,style){
- let g=group(p,x,0,z,r),c=hues[i%8];
- if(style==='โคมไฟ'||(!style&&i===1)){
- const lamp=group(g,.94,1.18,.58);
+export function sampleDesk(actor,art){
+ const preview=new T.Group();
+ const info=desk(preview,0,0,Math.PI,0,actor,art);
+ preview.userData.size=new V(3,2.26,2.7);
+ preview.userData.screen=info.screen;
+ preview.scale.setScalar(.84);return preview
+}
+function desk(p,x,z,r,i,actor,art=latest.objects?.[latest.deskArt?.[actor.id]]){
+ const {vibe:style,color,side}=deskStyle(actor,latest.dressModes?.[actor.id]);
+ let g=group(p,x,0,z,r),c=hues[color%8];
+ const tidy=style==='เรียบ';
+ const lampOn=style==='โคมไฟ'||style==='creative';
+ if(lampOn){
+ const lamp=group(g,.98*side,1.18,.76);
+ lamp.rotation.y=side<0?pi:0;
  cyl(lamp,0xc15228,0,0,0,.14,.065);
  box(lamp,0xdc5727,.12,.45,0,.044,.93,.05).rotation.z=-.26;
  box(lamp,0xd95b26,-.04,1.055,0,.068,.693,.061).rotation.z=.99;
@@ -147,9 +159,34 @@ function desk(p,x,z,r,i,style){
  box(monitor,0x464649,0,0,-.046,.13,.13,.014,.007);
  box(g,black,0,1.19,.34,.78,.042,.27,.02);
  for(let k=0;k<3;k++)for(let j=0;j<10;j++)box(g,0x686569,j*.073-.33,1.218,.273+k*.07,.057,.012,.042);
- ball(g,black,-.57,1.2,.35,.084,.047,.119);cup(g,-.94,1.16,.49,c);
- if(style!=='เรียบ'&&style!=='โคมไฟ')plant(g,1,1.16,.82,style==='ต้นไม้'?.64:.47);
- for(let j=0;j<(style==="หนังสือ"?5:style==="เรียบ"?0:2);j++)box(g,j%2===0?c:cream,.86,1.19+j*.077,.34,.48,.075,.32,.02).rotation.y=.12;
+ ball(g,black,-.57,1.2,.35,.084,.047,.119);
+ if(!tidy){
+  box(g,c,0,1.166,.345,1.46,.014,.515,.006);
+  if(style==='active'){
+   cyl(g,c,side,1.426,.8,.144,.507);cyl(g,black,side,1.727,.8,.1,.093);
+   ball(g,0xef7a38,side*.98,1.344,.304,.165);
+   mesh(g,geo('sport',()=>new T.TorusGeometry(.163,.011,6,18)),black,side*.98,1.344,.304)
+  }else if(style==='creative'){
+   cyl(g,c,side*.998,1.316,.261,.132,.302);
+   for(let j=0;j<5;j++)cyl(g,hues[j],side*.998+(j-2)*.036,1.56,.26,.018,.344).rotation.z=(2-j)*.16
+  }else if(style==='polished'){
+   for(let j=0;j<4;j++){
+    const xx=side*(.795+j*.115);
+    box(g,j===0?c:0x374454,xx,1.45,.79,.102,.56,.379,.012);
+    box(g,cream,xx,1.43,.593,.065,.156,.014)
+   }
+   box(g,dark,side*.98,1.2,.284,.369,.065,.359,.024)
+  }else{
+   if(!lampOn)plant(g,side,1.16,.82,style==='ต้นไม้'?.64:.43);
+   for(let j=0;j<(style==='หนังสือ'||style==='quiet'?4:2);j++)
+    box(g,j%2===0?c:cream,side*.981,1.205+j*.077,.304,.464,.075,.29,.02).rotation.y=.12
+  }
+  if(!art)cup(g,-side*.958,1.16,.48,c)
+ }
+ if(art){
+  const item=sculpture(art.parts,.585);
+  item.position.set(-side*.96,1.16,.65);item.rotation.y=pi;g.add(item)
+ }
  const seat=group(g,0,0,-.44);
  cyl(seat,black,0,.32,0,.066,.6);
  for(let j=0;j<5;j++){let leg=group(seat,0,.13,0,j*2*pi/5);
@@ -448,6 +485,12 @@ function room(count,staff){
   addPiece(side>0?'right':'left','plant',pot,side*(w-.74),-d+(side>0?3.77:4.28),0)
  }
  for(const id of ['cat','globe','cup'])collectible(id);
+ for(const [id,spec] of Object.entries(latest.objects||{})){
+  const node=group(world),item=sculpture(spec.parts,{small:.82,medium:1.56,large:2.5}[spec.size]);
+  const size=item.userData.size;
+  node.add(item);shade(node,0,0,size.x*1.5,size.z*1.5);
+  addPiece(id,'souvenir',node,0,0,0,null,spec.name,[Math.max(.25,size.x/2),Math.max(.25,size.z/2),0])
+ }
  for(let i of [-1,1]){
  plant(p,i*2.46,.04,d-.26,.9);
  box(p,wood,i*1.84,.36,d-.15,.32,.77,.35,.032);
@@ -462,7 +505,7 @@ function room(count,staff){
  let coords=[[-2.05,-d+3.45,2.61],[-4.36,-d+7.56,.61],[3.72,-d+7.54,-.55],[-5.29,-d+5.1,1.08],[.9,-d+4.21,-2.74],[0,-d+8.12,.2]];
  for(let j=2;j<rows;j++)for(let k=-1;k<=1;k++)coords.push([k*4.01,-d+8.17+(j-1)*3.18,-.49*k]);
  coords.slice(0,count).forEach(([x,z,r],i)=>{
-  const base=group(world),seat=desk(base,0,0,0,i,staff[i]?.desk);
+  const base=group(world),seat=desk(base,0,0,0,i,staff[i]);
   merge(base);seats.push(seat);
   addPiece('desk'+staff[i].id,'desk',base,x,z,r,seat,'โต๊ะ '+staff[i].name)
  });
@@ -546,7 +589,7 @@ export function sync(state){
  nameOffice(state.prefs.office||'');
  focus=state.focus;
  const choice=preview||state.roomStyle||roomPreset(0);
- const styles=JSON.stringify([choice,layoutKey(state),state.people.map(p=>[p.id,p.desk])]);
+ const styles=JSON.stringify([choice,layoutKey(state),Object.keys(state.objects||{}),state.deskArt,state.people.map(p=>[p.id,deskStyle(p,state.dressModes?.[p.id])])]);
  if(num!==all.length||styles!==decor){
    setTheme(choice);nameOffice(officeName,true);
    decor=styles;room(all.length,state.people);num=all.length;
