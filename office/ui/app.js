@@ -1,3 +1,7 @@
+import {initFloor,layoutSaved,editing} from './layout.js';
+import {rebuild} from './room.js';
+import {initClimate,openClimate,climateState,weather,skySaved} from './climate.js';
+import {galleryEvent} from './workshop.js';
 import {modelEvent,openPicker} from './models.js';
 import {creator,restyle,suggestion} from './creator.js';
 import {sync,zoom,speak,board} from './room.js';
@@ -10,7 +14,7 @@ function clock(){$('clock').textContent=new Date().toLocaleTimeString('th-TH',{h
 clock();setInterval(clock,15000);
 function prefs(){
  stopReplay();
- if(!state||$('prefs').open||$('welcome').open)return;
+ if(editing()||$('skyPanel').open||!state||$('prefs').open||$('welcome').open)return;
  const p=state.prefs;loadPrefs(state,send);
  for(const id of ['owner','intro','roots'])$(id).value=p[id]||'';
  $('officeName').value=p.office||'Zorju';
@@ -36,6 +40,7 @@ function prefs(){
  $('prefs').showModal()
 }
 function close(){send('enroll',{active:false});$('prefs').close()}
+initFloor(send,rebuild);initClimate();$('forecast').onclick=openClimate;
 $('styleRoom').onclick=()=>restyle(state,send,null);
 $('hire').onclick=()=>{close();stopReplay();creator(state,send,true)};
 $('settings').onclick=()=>{send('refresh');prefs()};$('close').onclick=close;
@@ -60,10 +65,14 @@ function receive(m){
   if($('library').open)modelEvent(m)
  }
  switch(m.event){
+ case 'weather':weather(m);break;
+ case 'lifeSaved':if(m.op==='skySave')skySaved(m.ok);else layoutSaved(m.ok);break;
+ case 'gallery':galleryEvent(m);break;
  case 'suggestion':suggestion(m);break;
  case 'styled':case 'styleError':creator(m,send);break;
  case 'state':
  state=m;if(replaying())break;
+ climateState(state,send);
  sync(state);document.body.classList.add('ready');
  const title=m.prefs.office||(m.people.length?'Zorju':'ออฟฟิศใหม่');
  if(document.title!==title+' · Powered by Zorju'){document.title=title+' · Powered by Zorju';send('title',{title})}

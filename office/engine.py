@@ -12,7 +12,7 @@ def summary(x):
     parts=re.split(r'[\n.!?]+',x)
     return ' · '.join(v.strip() for v in parts if v.strip())[:160]
 
-import atelier,model_store,handoff,sheets,forms,activity_view
+import life,atelier,model_store,handoff,sheets,forms,activity_view
 
 class Office:
     def __init__(self,path,emit):
@@ -23,6 +23,7 @@ class Office:
         self.emit=emit
         self.model_store=model_store.Manager(self)
         self.stylist=atelier.Stylist(self)
+        self.life=life.Life(self)
         self.lock=threading.RLock()
         self.db=sqlite3.connect(path/'office.db',check_same_thread=False,isolation_level=None)
         self.db.row_factory=sqlite3.Row
@@ -97,6 +98,7 @@ class Office:
         hints=' '.join(labels)[:220]
         if self.get('hints','')!=hints:self.set('hints',hints)
         self.emit('state',prefs=self.profile(),people=self.people(),
+            floorPlan=self.get('floorPlan',{}),atmosphere=self.get('atmosphere',{}),dressModes=self.get('dressModes',{}),
             roomStyle=self.get('roomStyle'),wardrobe=self.get('wardrobe',{}),stylist=atelier.smallest(self.available),crew=self.roster.view(),tools=built,packages=self.rack.status(),free_tools=free,windows_apps=native,form=self.get('last_form'),jobs=[
             {k:v for k,v in j.items() if k not in ('brief','file')}|{'hasFile':bool(j['file'])} for j in self.jobs()],
             enrolled=bool(self.get('voice')),models=self.available,folder=str(self.output),focus=self.focus,
@@ -136,6 +138,7 @@ class Office:
             desk='หนังสือ' if re.search('อ่าน|เขียน|หนังสือ',skill) else 'โคมไฟ' if re.search('วาด|ออกแบบ|ภาพ',skill) else 'ต้นไม้'
             if any(k in m and not atelier.valid(kind,m[k]) for k,kind in [('roomStyle','room'),('costume','person')]):
                 return error('เลือกสไตล์ใหม่อีกครั้ง')
+            if m.get('mode','manual') not in life.MOODS:return error('เลือกบุคลิกใหม่')
             self.db.execute('SAVEPOINT recruit')
             try:
                 if first:
@@ -143,6 +146,7 @@ class Office:
                     self.set('profile',dict(p,office=title,model=model,compute='local'))
                 self.sql('INSERT INTO people(name,skill,look,desk,model,avatar) VALUES(?,?,?,?,?,?)',
                          name,skill,str(m['look']),desk,model,str(m['avatar']))
+                if 'mode' in m:life.mood(self,self.people()[-1]['id'],m['mode'])
                 if first and 'roomStyle' in m:atelier.remember(self,'room',m['roomStyle'])
                 if 'costume' in m:atelier.remember(self,'person',m['costume'],self.people()[-1]['id'])
                 self.set('names',' '.join(row['name'] for row in self.people()))
@@ -465,6 +469,8 @@ class Office:
             for i,c in enumerate(['เขียว','น้ำเงิน','ส้ม','ม่วง','เหลือง','แดง','ฟ้า','ชมพู']):
                 if c in key:
                     self.sql('UPDATE people SET look=? WHERE name=?',str(i),self.focus)
+                    for actor in self.people():
+                        if actor['name']==self.focus:life.mood(self,actor['id'],'manual')
                     self.state()
                     return self.reply('เปลี่ยนชุดแล้ว')
         j=self.job()
@@ -752,6 +758,7 @@ class Office:
             self.state()
             j=self.job()
             if j and j['file']:self.preview(j,True)
+        elif action in ('layoutSave','skySave','weather','gallery','shareDesign'):self.life.dispatch(m)
         elif action=='styleSave':atelier.save(self,m)
         elif action=='inspire':self.stylist.start(m)
         elif action=='catalog':self.model_store.scan()

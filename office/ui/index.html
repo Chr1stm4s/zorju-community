@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; frame-src 'self' about:">
-<link rel="icon" href="data:,"><title>Zorju • ออฟฟิศของเรา</title><link rel="stylesheet" href="room.css"><link rel="stylesheet" href="creator.css"></head>
+<link rel="icon" href="data:,"><title>Zorju • ออฟฟิศของเรา</title><link rel="stylesheet" href="room.css"><link rel="stylesheet" href="creator.css"><link rel="stylesheet" href="life.css"></head>
 <body><main id="office"><canvas id="scene"></canvas><div id="words"></div></main>
 <header><span class="mark"><svg viewBox="0 0 36 36"><path d="M17 32Q20 13 3 13Q2 26 17 26M18 22Q13 5 33 3Q33 21 18 22" fill="currentColor"/></svg><span id="brandName"></span></span><span id="clock"></span><span id="busy" hidden></span><div id="status"><i></i><span id="listening">กำลังเปิดออฟฟิศ</span></div><button id="settings" title="ตั้งค่า (Ctrl+,)" aria-label="ตั้งค่า"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.4"/><circle cx="15" cy="17" r="2.4"/></svg></button></header>
 <footer><div id="line" role="status">กำลังเตรียมห้องทำงาน…</div></footer>
@@ -23,6 +23,11 @@
 <span>สีเสื้อ</span><div id="swatches"></div></div></div>
 <div class="designTitle"><button type="button" id="shufflePerson">⟳ สุ่มตัวละคร</button><button type="button" id="mixPerson">แต่งทีละส่วน ＋</button></div>
 <div id="personParts" hidden></div>
+<label class="dressField">เลือกชุดประจำวัน<select id="dressMode">
+<option value="manual">ใช้ชุดที่ฉันเลือก</option><option value="auto">ให้เลือกเองตามความถนัด</option>
+<option value="creative">สายสร้างสรรค์ · สีสด</option><option value="quiet">สายสงบ · สบายตา</option>
+<option value="active">สายลุย · คล่องตัว</option><option value="polished">สายเนี้ยบ · สุภาพ</option>
+</select></label><small id="dailyNote" hidden>นี่คือชุดวันนี้ พรุ่งนี้จะเปลี่ยนให้อัตโนมัติ</small>
 <label class="founderOnly">ชื่อที่ใช้เรียกพนักงาน<input id="newName" maxlength="20" placeholder="ตั้งชื่อเล่น" autocomplete="off"></label>
 <label class="founderOnly">ถนัดเรื่องอะไร <small>ไม่บังคับ</small><input id="newSkill" maxlength="120" placeholder="เช่น ทำกราฟิก เขียนเรื่องสั้น"></label>
 </div>
@@ -30,7 +35,7 @@
 <details id="designAI" class="mixer"><summary id="designLabel">ให้ AI ในเครื่องช่วยออกแบบ</summary>
 <small id="stylist"></small><div id="briefRow"><input id="brief" maxlength="180" aria-label="สไตล์ที่อยากได้" autocomplete="off"><button type="button" id="imagine">ลองดู</button></div>
 <div role="status" id="designStatus"></div></details>
-<button type="button" id="undoStyle">↶ คืนแบบเดิม</button>
+<button type="button" id="workshopOpen">Workshop · ดูและแชร์แบบ</button><button type="button" id="undoStyle">↶ คืนแบบเดิม</button>
 </div>
 <div data-page="2" hidden>
 <div id="creatorPicker"></div>
@@ -53,9 +58,40 @@
 <div id="notice" role="status"></div>
 <button type="button" id="scanModels">ค้นหาโมเดลอีกครั้ง</button>
 </div><button type="button" id="acceptBrain">ใช้เป็นสมองเริ่มต้น</button></dialog>
+<aside id="floorTools" hidden aria-label="จัดเฟอร์นิเจอร์">
+<div><b>จัดห้อง</b><select id="piece" aria-label="เลือกเฟอร์นิเจอร์"></select>
+<button id="rotatePiece">หมุน 90°</button><button id="undoFloor">↶ ย้อนกลับ</button><button id="defaultFloor">คืนผังเดิม</button>
+<button id="cancelFloor">ยกเลิก</button><button id="saveFloor">บันทึกผัง</button></div>
+<div><span id="floorHint" role="status"></span><button data-souvenir="cat">＋ แมวนำโชค</button><button data-souvenir="globe">＋ ลูกโลก</button><button data-souvenir="cup">＋ ถ้วยรางวัล</button><button id="removePiece">เก็บเข้ากล่อง</button></div>
+</aside>
+<dialog id="skyPanel" aria-labelledby="skyHeading">
+<div class="top"><h2 id="skyHeading">แสงและฝน</h2><button id="closeSky" aria-label="ปิด">×</button></div>
+<p>ลองเปลี่ยนบรรยากาศในห้องก่อนบันทึก</p>
+<label>แสงในออฟฟิศ<select id="lightMode"><option value="auto">ตามเวลาของเครื่อง</option><option value="dawn">แสงเช้า</option><option value="day">กลางวัน</option><option value="sunset">เย็นใกล้ค่ำ</option><option value="night">กลางคืน</option></select></label>
+<label>ฝนนอกหน้าต่าง<select id="rainMode"><option value="off">ไม่มีฝน</option><option value="on">ฝนพรำ</option><option value="live">ตามรายงานจากสถานีใกล้บ้าน</option></select></label>
+<section id="liveStation" hidden>
+<label>สถานีอากาศ · รหัส ICAO<input list="airports" maxlength="4" id="station" autocomplete="off"></label>
+<datalist id="airports"><option value="VTBS">สุวรรณภูมิ</option><option value="VTBD">ดอนเมือง</option><option value="VTCC">เชียงใหม่</option><option value="VTSP">ภูเก็ต</option><option value="VTUK">ขอนแก่น</option><option value="VTSS">หาดใหญ่</option></datalist>
+<small>เมื่อบันทึก จะใช้รหัสสถานีขอรายงานจาก NOAA ทุก 20 นาที ไม่มีการอ่าน GPS ฝนที่สถานีอาจต่างจากที่บ้าน</small>
+<p id="stationStatus" role="status"></p>
+</section>
+<button class="primary" id="saveSky">บันทึกบรรยากาศ</button></dialog>
+<dialog id="workshop" aria-labelledby="wsTitle">
+<div class="top"><h2 id="wsTitle"></h2><button id="wsExit" aria-label="ปิด">×</button></div>
+<p>เลือกแบบเพื่อลองในออฟฟิศ กดย้อนคืนได้ก่อนบันทึก</p>
+<div id="wsCards"></div>
+<button id="wsFetch">ดูแบบเพิ่มเติมจาก GitHub</button>
+<div class="wsRow"><input id="wsInput" aria-label="รหัสจากเพื่อน" maxlength="12" placeholder="วางรหัสจากเพื่อน"><button id="wsImport">ลองแบบนี้</button></div>
+<details id="wsShare"><summary>แชร์แบบที่กำลังลอง</summary>
+<label><input type="checkbox" id="onlyClothes"> ส่งเฉพาะชุดและเครื่องประดับ</label>
+<div class="wsRow"><input id="wsCode" aria-label="รหัสแบบ" readonly><button id="wsCopy">คัดลอก</button></div>
+<p>รหัสมีเฉพาะรูปลักษณ์ ไม่มีชื่อพนักงาน งาน หรือบทสนทนา</p>
+<div class="wsRow"><input id="wsName" maxlength="44" placeholder="ตั้งชื่อแบบสาธารณะ" aria-label="ชื่อแบบ"><button id="wsPost">เปิดร่างบน GitHub</button></div>
+<small>ใช้บัญชี GitHub ตรวจชื่อและรหัสก่อนกดโพสต์สาธารณะด้วยตัวเอง</small>
+</details><p id="wsStatus" role="status"></p></dialog>
 <dialog id="prefs"><form id="setup"><div class="top"><h2>ตั้งค่าออฟฟิศ</h2><button type="button" id="close" aria-label="ปิด">×</button></div>
 <p>ใช้งานฟรีในเครื่องนี้ · Zorju Subscription ยังไม่เปิดบริการ</p>
-<button type="button" id="styleRoom">เปลี่ยนบรรยากาศออฟฟิศ</button>
+<div class="lifeMenu"><button type="button" id="styleRoom">ธีมห้อง · Workshop</button><button type="button" id="arrange">จัดเฟอร์นิเจอร์</button><button type="button" id="forecast">แสงและฝน</button></div>
 <label>ชื่อออฟฟิศ<input id="officeName" maxlength="32" required></label>
 <div class="fields"><label>ให้ทีมเรียกคุณว่า<input id="owner" maxlength="26" placeholder="คุณ"></label><label>สมองเริ่มต้น<select id="model"></select></label></div>
 <button id="getBrain" type="button">ดูรุ่นที่แนะนำและดาวน์โหลดสมอง</button>

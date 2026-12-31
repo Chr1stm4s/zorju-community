@@ -1,3 +1,6 @@
+import {startFloor,addPiece,finishFloor,blocked,couch,editing,layoutKey} from './layout.js';
+import {lightFrame,windowPane} from './climate.js';
+import {dress,dayNumber} from './wardrobe.js';
 import * as T from './three.module.js';
 import {RoundedBoxGeometry} from './RoundedBoxGeometry.js';
 import {mergeGeometries} from './BufferGeometryUtils.js';
@@ -6,7 +9,8 @@ const render=new T.WebGLRenderer({canvas:document.querySelector('#scene'),alpha:
 render.setPixelRatio(Math.min(devicePixelRatio,1.45));
 render.shadowMap.enabled=true; render.shadowMap.type=T.PCFSoftShadowMap;
 const scene=new T.Scene(), camera=new T.OrthographicCamera(-9,9,6,-6,.1,100);
-scene.add(new T.HemisphereLight(0xffeee0,0xffcfac,1.9));
+const hemisphere=new T.HemisphereLight(0xffeee0,0xffcfac,1.9),lamps=new T.PointLight(0xffb365,0,13,1.6);
+lamps.position.set(3.6,3.7,-1);scene.add(hemisphere,lamps);
 const sun=new T.DirectionalLight(0xffe2b5,2.25);
 sun.position.set(-6,10,-3);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
 Object.assign(sun.shadow.camera,{left:-17,right:17,top:16,bottom:-16,near:.5,far:48});
@@ -129,7 +133,7 @@ function desk(p,x,z,r,i,style){
  box(lamp,0xd95b26,-.04,1.055,0,.068,.693,.061).rotation.z=.99;
  ball(lamp,brass,.227,.898,0,.067);
  cyl(lamp,0xea6a2a,-.38,1.18,0,.112,.283,2).rotation.z=-.52;
- ball(lamp,new T.MeshBasicMaterial({color:0xffedae}),-.472,1.061,0,.133);
+ ball(lamp,glow[1],-.472,1.061,0,.133);
  }
  shade(g,0,.05,3.8,2.65);
  cyl(g,[0x518985,0xc39e77,0x66928e][i%3],0,.03,0,1.68,.045).scale.z=1.37;
@@ -174,7 +178,7 @@ function books(p,x,z,r){
 function windowFrame(p,x){
  let g=group(p,x,2.4,.17);
  let sky=surface(640,320,c=>scenery(c,design.view),true);
- sky.userData.roomOnly=true;
+ sky.userData.roomOnly=true;windowPane(sky,design.view);
  pic(g,sky,0,0,.02,4.92,2.48);
  for(let i=-3;i<=3;i++)box(g,wood,i*.826,0,.11,.087,2.61,.15,.02);
  for(let i=-1;i<=1;i++)box(g,wood,0,i*1.255,.11,5.09,.115,.17,.015);
@@ -303,6 +307,30 @@ function person(p,i,look,name,preview=false,traits=null){
  book.rotation.x=.48;book.visible=false;
  return {node,body,arms,legs,eyes,head,label,name,i,look,book,goal:null,phase:i*12,last:0,walking:true,until:0,pose:0}
 }
+function collectible(id){
+ const g=group(world);
+ shade(g,0,0,1.13,1.13);
+ cyl(g,wood,0,.24,0,.39,.48,.95);cyl(g,honey,0,.5,0,.435,.087);
+ if(id==='cat'){
+  ball(g,cream,0,.76,0,.23,.26,.21);ball(g,cream,0,1.05,0,.277,.23,.222);
+  for(const s of [-1,1]){
+   cyl(g,cream,s*.166,1.256,0,.015,.23,7);
+   ball(g,black,s*.104,1.081,.203,.026,.039,.022)
+  }
+  ball(g,0xe68a77,0,1.025,.223,.033);
+  ball(g,brass,0,.87,.211,.057);
+  ball(g,cream,.244,.896,.086,.078,.172,.078).rotation.z=-.34
+ }else if(id==='globe'){
+  cyl(g,brass,0,.67,0,.064,.32);ball(g,0x3b8dbb,0,1.076,0,.333);
+  for(let j=0;j<8;j++)ball(g,0x83b05c,.3*sin(j*2),.112*sin(j*4),.3*cos(j*2),.081,.135,.085);
+  mesh(g,geo('orbit',()=>new T.TorusGeometry(.414,.027,8,32)),brass,0,1.076,0).rotation.y=.55
+ }else{
+  cyl(g,black,0,.597,0,.216,.11);cyl(g,brass,0,.774,0,.065,.38);
+  cyl(g,brass,0,1.098,0,.259,.409,.43);
+  for(let s of [-1,1])mesh(g,geo('trophy',()=>new T.TorusGeometry(.119,.032,7,21)),brass,s*.236,1.125,0)
+ }
+ merge(g);addPiece(id,'souvenir',g,0,0,0)
+}
 let roomW,depth,rows,baseScale,focusPoint=new V(0,1,0),targetZoom=1;
 let decor='';
 function room(count,staff){
@@ -412,9 +440,14 @@ function room(count,staff){
  }
  }
  books(p,-w+1.65,-d+3.08,angle);
- sofa(p,5.08,-d+2.93,-angle);
- plant(p,w-.73,.03,-d+3.77,1.39);
- plant(p,-w+.74,.03,-d+4.28,1.14);
+ startFloor(w,d,world,camera,latest.floorPlan);
+ const lounge=group(world);sofa(lounge,0,0,0);merge(lounge);
+ addPiece('sofa','sofa',lounge,5.08,-d+2.93,-angle);
+ for(const side of [-1,1]){
+  const pot=group(world);plant(pot,0,.03,0,side>0?1.39:1.14);merge(pot);
+  addPiece(side>0?'right':'left','plant',pot,side*(w-.74),-d+(side>0?3.77:4.28),0)
+ }
+ for(const id of ['cat','globe','cup'])collectible(id);
  for(let i of [-1,1]){
  plant(p,i*2.46,.04,d-.26,.9);
  box(p,wood,i*1.84,.36,d-.15,.32,.77,.35,.032);
@@ -428,7 +461,12 @@ function room(count,staff){
  box(bar,dark,.35,1.49,.31,.59,.42,.19,.023);cup(bar,.34,1.18,.45,cream);cup(bar,-.37,1.14,0);plant(bar,-.79,1.14,.07,.53);
  let coords=[[-2.05,-d+3.45,2.61],[-4.36,-d+7.56,.61],[3.72,-d+7.54,-.55],[-5.29,-d+5.1,1.08],[.9,-d+4.21,-2.74],[0,-d+8.12,.2]];
  for(let j=2;j<rows;j++)for(let k=-1;k<=1;k++)coords.push([k*4.01,-d+8.17+(j-1)*3.18,-.49*k]);
- coords.slice(0,count).forEach(([x,z,r],i)=>seats.push(desk(p,x,z,r,i,staff[i]?.desk)));
+ coords.slice(0,count).forEach(([x,z,r],i)=>{
+  const base=group(world),seat=desk(base,0,0,0,i,staff[i]?.desk);
+  merge(base);seats.push(seat);
+  addPiece('desk'+staff[i].id,'desk',base,x,z,r,seat,'โต๊ะ '+staff[i].name)
+ });
+ finishFloor();
  for(let j=0;j<=count;j++)rest.push({x:j===0?.56:j%2?4.78: -5.5,z:j===0?1.12:j%2?-d+3.52: -d+4.55,r:j%2?-.31:.61});
  merge(p);resize()
 }
@@ -446,6 +484,7 @@ new ResizeObserver(resize).observe(document.getElementById('office'));
 function passable(x,z){
  if(Math.abs(x)>roomW-.53||z>depth+.12||z< -depth+1.12+Math.abs(x)*2.92/roomW)return false;
  if(z>depth-2.8&&Math.abs(x)>roomW-(z-depth+2.8)*roomW*.42/2.8-.31)return false;
+ if(blocked(x,z))return false;
  if(x>roomW-2.46&&Math.abs(z-1.87)<.79)return false;
  if(x<-roomW+3.62&&z<-depth+3.63)return false;
  for(const d of seats){
@@ -499,6 +538,7 @@ function atWork(d,ticket){
  d.screen.map.needsUpdate=true
 }
 let preview=null,latest;
+export function rebuild(){decor='';sync(latest)}
 export function previewRoom(value){preview=value;if(latest)sync(latest)}
 export function sync(state){
  latest=state;
@@ -506,7 +546,7 @@ export function sync(state){
  nameOffice(state.prefs.office||'');
  focus=state.focus;
  const choice=preview||state.roomStyle||roomPreset(0);
- const styles=JSON.stringify([choice,state.people.map(p=>p.desk)]);
+ const styles=JSON.stringify([choice,layoutKey(state),state.people.map(p=>[p.id,p.desk])]);
  if(num!==all.length||styles!==decor){
    setTheme(choice);nameOffice(officeName,true);
    decor=styles;room(all.length,state.people);num=all.length;
@@ -516,11 +556,11 @@ export function sync(state){
  all.forEach((agent,i)=>{
  let a=people[i];
  const avatar=agent.avatar===''||agent.avatar==null?i+1:Number(agent.avatar);
- const traits=state.wardrobe?.[agent.id],signature=JSON.stringify(traits);
- if(!a||a.i!==avatar||a.name!==agent.name||a.look!=agent.look||a.signature!==signature){
+ const traits=dress(state.dressModes?.[agent.id],agent.id,agent.skill,{...outfit(avatar,agent.look),...state.wardrobe?.[agent.id],look:Number(agent.look)}),signature=JSON.stringify(traits);
+ if(!a||a.i!==avatar||a.name!==agent.name||a.look!=traits.look||a.signature!==signature){
  let previous=a?.node.position.clone();
  if(a)disposeOne(a);
- a=people[i]=person(world,avatar,agent.look,agent.name,false,traits);
+ a=people[i]=person(world,avatar,traits.look,agent.name,false,traits);
  a.signature=signature;
  if(previous)a.node.position.copy(previous);
  else a.node.position.set(i*.42,0,depth+.2)
@@ -543,6 +583,8 @@ export function speak(name,words){
 }
 export function board(data){redraw(data)}
 export function zoom(value,who){near=value;focus=who}
+let today=dayNumber();
+setInterval(()=>{if(today!==dayNumber()&&latest){today=dayNumber();sync(latest)}},30000);
 let last=0;
 const tmp=new V();
 function tick(ms){
@@ -551,22 +593,29 @@ function tick(ms){
  const dt=Math.min((ms-last)/1000,.08),t=ms/1000;last=ms;
  let f=people.find(a=>a.name===focus)||people[0];
  tmp.set(0,1.58,0);
- if(near&&f)tmp.copy(f.node.position).y=1.26;
+ if(near&&f&&!editing())tmp.copy(f.node.position).y=1.26;
  focusPoint.lerp(tmp,1-Math.exp(-dt*5));
  camera.position.copy(focusPoint).add(new V(0,14,22));camera.lookAt(focusPoint);
- camera.zoom+=((near?Math.min(4,(camera.top*2)/4.8):1)-camera.zoom)*(1-Math.exp(-dt*5));
+ camera.zoom+=((near&&!editing()?Math.min(4,(camera.top*2)/4.8):1)-camera.zoom)*(1-Math.exp(-dt*5));
  camera.updateProjectionMatrix();camera.updateMatrixWorld();
  people.forEach((a,i)=>{
  let dest,seat=false;
  const cycle=Math.floor((t+i*4.8)/14)%4,working=a.work||a.queued;
  if(working){dest=seats[i];seat=true}
- else if(cycle===1&&i===0){dest={x:4.72,z:-depth+3.41,r:-.3};seat=true}
+ else if(cycle===1&&i===0){dest=couch();seat=true}
  else if(cycle===2&&i===1)dest={x:roomW-2.13,z:2.69,r:2.29}
  else if(i===0&&cycle===3)dest={x:.45,z:1,r:-.51};
  else dest={x:(i%5-2)*1.51,z:depth-1.38-Math.floor(i/5)*1.07,r:.27*sin(i)};
+ if(!seat&&!passable(dest.x,dest.z)){
+  const [ox,oz]=[dest.x,dest.z];
+  for(let k=1;k<=144;k++){
+   const radius=.32*Math.sqrt(k),x=ox+radius*cos(k*2.4),z=oz+radius*sin(k*2.4);
+   if(passable(x,z)){dest={x,z,r:dest.r};break}
+  }
+ }
  let pos=a.node.position;
  if(!a.goal||a.goal.x!==dest.x||a.goal.z!==dest.z){
-    a.path=route(pos,dest);a.goal=dest
+    a.path=route(pos,dest);a.goal={x:dest.x,z:dest.z}
  }
  while(a.path.length>1&&Math.hypot(a.path[0].x-pos.x,a.path[0].z-pos.z)<.087)a.path.shift();
  let dx=a.path[0].x-pos.x,dz=a.path[0].z-pos.z,dist=Math.hypot(dx,dz);
@@ -601,6 +650,7 @@ function tick(ms){
  label.style.left=(q.x+1)*50+'%';label.style.top=(1-q.y)*50+'%';
  label.style.visibility=Math.abs(q.x)<.96&&Math.abs(q.y)<.91?'visible':'hidden';
  });
+ lightFrame(ms,sun,fill,hemisphere,lamps,themes[design.theme][11]);
  render.render(scene,camera);
  if(hero)drawHero(t)
 }

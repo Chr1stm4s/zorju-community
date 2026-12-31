@@ -1,3 +1,5 @@
+import {browse} from './workshop.js';
+import {dress} from './wardrobe.js';
 import {openPicker,modelEvent,downloading} from './models.js';
 import {nameOffice,previewPerson} from './room.js';
 const $=id=>document.getElementById(id);
@@ -33,11 +35,26 @@ function refreshStyle(){
   const match=presets.findIndex((_,i)=>Object.entries(outfit(i,look)).every(([k,v])=>values[k]===v));
   $('faceName').textContent=match<0?'แบบของฉัน':presets[match][0];
   if(match>=0)avatar=match;
-  [...$('swatches').children].forEach((b,i)=>b.setAttribute('aria-pressed',String(i===look)));
-  previewPerson(avatar,look,costume)
+  const today=styledToday();
+  [...$('swatches').children].forEach((b,i)=>b.setAttribute('aria-pressed',String(i===today.look)));
+  for(const k of ['accessory','outfit'])$('part-'+k).selectedIndex=today[k];
+  $('dailyNote').hidden=$('dressMode').value==='manual';
+  previewPerson(avatar,today.look,today)
  }
 }
+function styledToday(){
+ const actor=edit?state.people.find(p=>p.id===personId):null;
+ return dress($('dressMode').value,actor?.id??((state.people.at(-1)?.id||0)+1),actor?.skill||$('newSkill').value,costume)
+}
+$('dressMode').onchange=()=>{cancelSuggestion();refreshStyle()};
+$('newSkill').oninput=()=>{if($('dressMode').value==='auto')refreshStyle()};
+$('workshopOpen').onclick=()=>{
+ cancelSuggestion();browse(page===0,page===0?room:styledToday(),send,change)
+};
 function change(parts){
+ if(page===1&&['look','accessory','outfit'].some(k=>k in parts)){
+  costume={...styledToday()};$('dressMode').value='manual'
+ }
  cancelSuggestion();Object.assign(recipe(),parts);refreshStyle()
 }
 for(const [section,defs] of Object.entries(fields))for(const [key,[label,options]] of Object.entries(defs)){
@@ -73,7 +90,7 @@ $('mixPerson').onclick=()=>{
  $('mixPerson').textContent=box.hidden?'แต่งทีละส่วน ＋':'เก็บรายละเอียด −';
  $('mixPerson').setAttribute('aria-expanded',String(!box.hidden))
 };
-$('undoStyle').onclick=()=>{if(page===1)avatar=original.avatar;change(page===0?original.room:original.costume)};
+$('undoStyle').onclick=()=>{if(page===1)avatar=original.avatar;change(page===0?original.room:original.costume);if(page===1){$('dressMode').value=original.mode;refreshStyle()}};
 $('imagine').onclick=()=>{
  const brief=$('brief').value.trim();
  if(!brief){$('brief').focus();return}
@@ -104,7 +121,8 @@ function beginStyle(selected){
  look=selected?Number(selected.look):state.people.length%8;
  room={...(state.roomStyle||roomPreset(0))};
  costume={...outfit(avatar,look),...state.wardrobe?.[selected?.id],look};
- original={avatar,room:{...room},costume:{...costume}};
+ $('dressMode').value=state.dressModes?.[selected?.id]||'manual';
+ original={avatar,mode:$('dressMode').value,room:{...room},costume:{...costume}};
  dialog.classList.toggle('editing',edit);
  $('mixRoom').open=false;
  if(!$('personParts').hidden)$('mixPerson').click()
@@ -167,7 +185,7 @@ $('founding').onsubmit=e=>{
  e.preventDefault();if(pending||downloading())return;
  if(edit){
   pending=$('forward').disabled=true;
-  send('styleSave',{kind:kind(),id:personId,recipe:recipe()});return
+  send('styleSave',{mode:$('dressMode').value,kind:kind(),id:personId,recipe:recipe()});return
  }
  const office=$('newOffice').value.trim(),name=$('newName').value.trim();
  if(page===0&&!office)return error('ใส่ชื่อออฟฟิศก่อนเริ่มสร้างทีม');
@@ -177,7 +195,7 @@ $('founding').onsubmit=e=>{
  }
  if(page<3)return display(page+1);
  pending=$('forward').disabled=true;
- send('recruit',{office,name,skill:$('newSkill').value.trim(),initial,avatar:avatar%4,look,model,compute:'local',roomStyle:room,costume})
+ send('recruit',{mode:$('dressMode').value,office,name,skill:$('newSkill').value.trim(),initial,avatar:avatar%4,look,model,compute:'local',roomStyle:room,costume})
 };
 export function creator(event,post,add=false){
  send=post;

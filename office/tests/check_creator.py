@@ -33,7 +33,8 @@ with tempfile.TemporaryDirectory() as directory,sync_playwright() as api:
             assert m['approved']==(not office.available)
             emit('download',name=m['name'],label='กำลังดาวน์โหลด',percent=25)
         elif m['op']=='cancelDownload':emit('download',error='หยุดการดาวน์โหลดแล้ว')
-        elif m['op'] in ('recruit','configure','enroll','styleSave'):office.dispatch(m)
+        elif m['op'] in ('recruit','configure','enroll','styleSave','layoutSave','skySave'):office.dispatch(m)
+        elif m['op']=='gallery':emit('gallery',cards=[dict(title='Test',author='local',code='ZJ1-R-4403')])
         elif m['op']=='inspire':
             if '--local-design' in sys.argv:
                 model=atelier.smallest(atelier.work.models())
@@ -156,6 +157,80 @@ with tempfile.TemporaryDirectory() as directory,sync_playwright() as api:
     page.reload()
     page.wait_for_selector('.label')
     shot('ocean')
+    page.click('#settings')
+    page.locator('#employees button').first.click()
+    page.click('#workshopOpen')
+    page.click('#wsShare summary')
+    page.check('#onlyClothes')
+    assert page.input_value('#wsCode')=='ZJ1-C-423'
+    page.fill('#wsInput','ZJ1-C-224')
+    page.click('#wsImport')
+    assert page.input_value('#part-accessory')=='2'
+    assert page.input_value('#part-tint')=='5'
+    page.select_option('#dressMode','creative')
+    shot('daily')
+    page.click('#forward')
+    page.wait_for_selector('#prefs[open]')
+    assert office.get('dressModes')['1']=='creative'
+    page.click('#styleRoom')
+    page.click('#workshopOpen')
+    shot('workshop')
+    page.click('#wsFetch')
+    page.wait_for_selector('#wsCards button:has-text("Test")')
+    page.click('#wsCards button:first-child')
+    assert page.input_value('#part-view')=='4'
+    page.keyboard.press('Escape')
+    page.click('#forecast')
+    page.select_option('#lightMode','sunset')
+    page.select_option('#rainMode','on')
+    shot('rain')
+    page.click('#saveSky')
+    page.wait_for_selector('#prefs[open]')
+    assert office.get('atmosphere')['rain']=='on'
+    page.click('#arrange')
+    shot('plan')
+    page.mouse.move(546,370)
+    page.mouse.down()
+    page.mouse.move(633,392,steps=12)
+    page.mouse.up()
+    assert page.input_value('#piece')=='desk1',page.input_value('#piece')
+    page.click('[data-souvenir=cat]')
+    page.click('[data-souvenir=globe]')
+    page.click('[data-souvenir=cup]')
+    page.click('#removePiece')
+    page.click('#undoFloor')
+    shot('arrange')
+    page.click('#saveFloor')
+    page.wait_for_selector('#prefs[open]')
+    plan=office.get('floorPlan')
+    assert all(k in plan for k in ('desk1','globe','cat','cup')),plan
+    page.reload()
+    page.wait_for_selector('.label')
+    page.click('#settings')
+    page.click('#arrange')
+    assert page.is_disabled('[data-souvenir=cat]')
+    page.click('#defaultFloor')
+    page.click('#cancelFloor')
+    assert office.get('floorPlan')==plan
+    page.click('#close')
+    shot('after')
+    # A ticket after a reload must send the employee to the moved chair.
+    office.state()
+    payload=events.pop()
+    payload['crew']=[dict(actor='ใบชา',job=1,step=1,phase='ทดสอบโต๊ะใหม่')]
+    page.evaluate('e=>window.receive({data:e})',payload)
+    page.wait_for_timeout(5700)
+    shot('working')
+    pos=page.locator('.label.working').first.bounding_box()
+    assert pos and abs(pos['x']+pos['width']/2-620)<55,pos
+    # A given day is reproducible, while manual styles always win.
+    assert page.evaluate("""async()=>{
+     const {dress}=await import('./wardrobe.js');
+     const base={skin:2,hair:3,look:1};
+     const a=dress('auto',1,'ออกแบบ',base,10);
+     return a.skin===2&&a.hair===3&&a.look===dress('creative',1,'',base,10).look&&
+       a.look!==dress('creative',1,'',base,11).look&&dress('manual',1,'',base,11)===base
+    }""")
     assert not errors,errors
     print('onboarding OK')
     browser.close()

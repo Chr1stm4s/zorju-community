@@ -36,6 +36,9 @@ def save(office,msg):
         office.db.execute('SAVEPOINT style')
         try:
             remember(office,kind,data,key)
+            if kind=='person':
+                import life
+                life.mood(office,key,msg.get('mode','manual'))
         except Exception:
             office.db.execute('ROLLBACK TO style')
             office.emit('styleError',text='บันทึกไม่ได้ ลองอีกครั้ง')
