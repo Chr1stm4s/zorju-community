@@ -1,6 +1,9 @@
-import {accessAngles,standOff,motionRadius,clearance,approach,stations,planSpot,fixture,startFloor,addPiece,finishFloor,blocked,couch,editing,layoutKey} from './layout.js';
+import {rememberComponents} from './room-space.js';
+import {obstacles,accessAngles,standOff,motionRadius,clearance,approach,stations,planSpot,fixture,startFloor,addPiece,finishFloor,blocked,couch,editing,layoutKey} from './layout.js';
 import {lightFrame,windowPane} from './climate.js';
-import {guardedPose} from './guard.js';
+import {Traffic} from './traffic.js';
+import {capturePose,restorePose} from './body-path.js';
+import {guardedPose,rollbackGuard} from './guard.js';
 import {duration,relax,resetJoint} from './motion.js';
 import {seated,furnishing,sculpture} from './solids.js';
 import {dress,dayNumber,deskStyle} from './wardrobe.js';
@@ -59,7 +62,8 @@ function pic(p,m,x,y,z,w,h){const o=mesh(p,geo('p',()=>new T.PlaneGeometry()),m,
 const shadow=surface(128,128,c=>{let g=c.createRadialGradient(64,64,2,64,64,64);g.addColorStop(0,'#33130099');g.addColorStop(1,'#381d0000');c.fillStyle=g;c.fillRect(0,0,128,128)},true);
 shadow.transparent=true;shadow.depthWrite=false;
 function shade(p,x,z,w,d,y=.013){let o=pic(p,shadow,x,y,z,w,d);o.rotation.x=-pi/2;o.userData.ignoreClearance=true;return o}
-function merge(p){
+function merge(p,solid=true){
+ if(solid)rememberComponents(p);
  p.updateWorldMatrix(true,true);
  const inverse=p.matrixWorld.clone().invert(), bins=new Map(),old=[];
  p.traverse(o=>{if(!o.isMesh||o.material.map||o.userData.keep)return;
@@ -95,8 +99,8 @@ function sofa(p,x,z,r){
  box(g,themes[design.theme][7],i*.7,1.16,-.48,1.43,1,.41,.18).rotation.x=-.12;
  box(g,i>0?0x388f84:0xffab28,i*.97,1.11,-.08,.62,.62,.23,.12).rotation.z=i*.2}
  box(g,themes[design.theme][7],0,.395,0,3.2,.34,1.49,.12);
- cyl(g,0xf3d49e,0,.022,1.1,2.34,.035).scale.z=1.74;
- let t=group(g,0,.05,1.92);cyl(t,wood,0,.45,0,1.04,.13).scale.z=.53;
+ const rug=cyl(g,0xf3d49e,0,.022,1.1,2.34,.035);rug.scale.z=1.74;rug.userData.walkable=true;
+ let t=group(g,0,.05,2.26);cyl(t,wood,0,.45,0,1.04,.13).scale.z=.53;
  for(let i of [-1,1])for(let j of [-1,1])cyl(t,dark,i*.63,.23,j*.23,.05,.44);
  plant(t,-.5,.52,0,.39);box(t,black,.36,.56,0,.55,.08,.29,.045);
  for(let i of [-1,1])box(t,i>0?0xf24f34:0x269bb9,.36+.28*i,.56,0,.12,.085,.3,.04);
@@ -150,7 +154,7 @@ function desk(p,x,z,r,i,actor,art=latest.objects?.[latest.deskArt?.[actor.id]]){
  ball(lamp,glow[1],-.472,1.061,0,.133);
  }
  shade(g,0,.05,3.8,2.65);
- cyl(g,[0x518985,0xc39e77,0x66928e][i%3],0,.03,0,1.68,.045).scale.z=1.37;
+ const rug=cyl(g,[0x518985,0xc39e77,0x66928e][i%3],0,.03,0,1.68,.045);rug.scale.z=1.37;rug.userData.walkable=true;
  for(let s of [-1,1])for(let k of [-1,1]) box(g,dark,s*1.07,.53,.57+k*.41,.105,1.03,.105,.02);
  box(g,wood,0,1.03,.57,2.52,.15,1.14,.06);box(g,honey,0,1.115,.57,2.57,.08,1.18,.037);
  box(g,black,0,1.18,.92,.52,.05,.28,.023);box(g,black,0,1.36,.94,.09,.39,.09);
@@ -191,13 +195,13 @@ function desk(p,x,z,r,i,actor,art=latest.objects?.[latest.deskArt?.[actor.id]]){
   if(art.use==='light')deskLight=item;
   item.position.set(-side*.96,1.16,.65);item.rotation.y=pi;g.add(item)
  }
- const seat=group(g,0,0,-.44);
+ const seat=group(g,0,0,-.76);
  cyl(seat,black,0,.32,0,.066,.6);
  for(let j=0;j<5;j++){let leg=group(seat,0,.13,0,j*2*pi/5);
  box(leg,black,0,0,.22,.06,.07,.49);ball(leg,black,0,-.045,.44,.07)}
- box(seat,c,0,.616,0,.85,.18,.73,.075);
- box(seat,c,0,1.03,-.33,.83,.92,.19,.09).rotation.x=-.1;
- return {x:x-.44*sin(r),z:z-.44*cos(r),r,cx:x,cz:z,screen,deskLight}
+ box(seat,c,0,.53,-.07,.85,.14,.62,.065);
+ box(seat,c,0,.956,-.439,.83,.82,.16,.076).rotation.x=-.1;
+ return {x:x-.76*sin(r),z:z-.76*cos(r),r,cx:x,cz:z,screen,deskLight}
 }
 function books(p,x,z,r){
  const g=group(p,x,0,z,r);shade(g,0,0,4,1.4);
@@ -357,7 +361,7 @@ function person(p,i,look,name,preview=false,traits=null){
  const can=group(body,.085,.36,.56);can.visible=false;
  cyl(can,0x3caaa1,0,0,0,.17,.27);
  cyl(can,0x478f86,.07,.06,.24,.042,.34).rotation.x=1.23;
- const drops=Array.from({length:5},()=>{const b=ball(node,0x6acaff,0,0,0,.028,.06,.028);b.visible=false;return b});
+ const drops=Array.from({length:5},()=>{const b=ball(node,0x6acaff,0,0,0,.028,.06,.028);b.userData.particle=true;b.visible=false;return b});
  return {node,body,arms,legs,eyes,head,label,name,i,look,book,mug,can,drops,goal:null,phase:i*12,last:0,walking:true,until:0,pose:0}
 }
 function collectible(id){
@@ -393,7 +397,8 @@ function room(count,staff){
  world=group(scene);let p=group(world);
  for(const d of seats){d.screen.map.dispose();d.screen.dispose()}
  seats.length=rest.length=0;rows=Math.max(2,Math.ceil(count/3));
- const extra=3.22*(rows-2);roomW=8.3+extra*.34;depth=5.75+extra*.5;
+ // Leave lateral entry lanes and a clear aisle between occupied chairs.
+ roomW=count>3?10.4:8.3;depth=count>3?8.25+(rows-2)*2.25:5.75;
  const w=roomW,d=depth,l=2.92,angle=Math.atan(l/w),len=Math.hypot(w,l);
  let floor=new T.Shape();
  const corners=[[-w,-d+l],[0,-d],[w,-d+l],[w,d-2.8],[w*.58,d],[w*-.58,d],[-w,d-2.8]];
@@ -519,8 +524,8 @@ function room(count,staff){
  box(bar,wood,0,.54,0,1.93,1.07,.81,.1);box(bar,honey,0,1.07,0,2.11,.122,.94,.053);
  box(bar,0x38665e,.35,1.49,0,.76,.73,.66,.115);
  box(bar,dark,.35,1.49,.31,.59,.42,.19,.023);cup(bar,.34,1.18,.45,cream);cup(bar,-.37,1.14,0);plant(bar,-.79,1.14,.07,.53);
- let coords=[[-2.5,-d+3.75,2.61],[-4.2,-d+7.83,.61],[3.72,-d+7.54,-.55],[-5.29,-d+5.1,1.08],[.8,-d+4.25,-2.74],[0,-d+8.12,.2]];
- for(let j=2;j<rows;j++)for(let k=-1;k<=1;k++)coords.push([k*4.01,-d+8.17+(j-1)*3.18,-.49*k]);
+ const coords=count<=3?[[-2.5,-d+3.75,2.61],[-4.2,-d+7.83,.61],[3.72,-d+7.54,-.55]]:[];
+ if(count>3)for(let j=0;j<rows;j++)for(let k=-1;k<=1;k++)coords.push([k*5.16,-d+7.28+j*4.5,pi+k*.095]);
  coords.slice(0,count).forEach(([x,z,r],i)=>{
   const base=group(world),seat=desk(base,0,0,0,i,staff[i]);
   merge(base);seats.push(seat);
@@ -528,7 +533,7 @@ function room(count,staff){
  });
  fixture(bar);finishFloor(reachable);
  for(let j=0;j<=count;j++)rest.push({x:j===0?.56:j%2?4.78: -5.5,z:j===0?1.12:j%2?-d+3.52: -d+4.55,r:j%2?-.31:.61});
- merge(p);resize()
+ merge(p,false);resize()
 }
 function resize(){
  const {clientWidth:w,clientHeight:h}=document.getElementById('office');
@@ -553,7 +558,17 @@ function passable(x,z){
  }
  return true
 }
+function walkingLane(x,z){
+ if(!passable(x,z)||x>roomW-3.06&&Math.abs(z-1.87)<1.75)return false;
+ for(const d of seats){
+  const dx=x-d.cx,dz=z-d.cz,rx=Math.abs(dx*cos(d.r)-dz*sin(d.r)),rz=dx*sin(d.r)+dz*cos(d.r);
+  if(rx<1.91&&rz>-.6&&rz<1.82||rx<1.12&&rz> -1.81&&rz<-.4)return false
+ }
+ return true
+}
 function route(pos,dest,strict=false){
+ const furniture=stations();
+ const neighbors=people.filter(a=>a.node.visible&&a.node.position!==pos).map(a=>a.node.position);
  const cell=.25,key=(x,z)=>x*65536+z;
  const start={x:Math.round(pos.x/cell),z:Math.round(Math.min(pos.z,depth-.16)/cell),cost:0};
  const tx=dest.x/cell,tz=dest.z/cell,open=[start],seen=new Set();
@@ -569,8 +584,16 @@ function route(pos,dest,strict=false){
    let x=n.x+i,z=n.z+j,k=key(x,z);
    if((!i&&!j)||seen.has(k))continue;
    seen.add(k);
-   if(!passable(x*cell,z*cell))continue;
+   if(!walkingLane(x*cell,z*cell))continue;
    let cost=n.cost+Math.hypot(i,j);
+   for(const p of furniture){
+    const gap=Math.hypot(x*cell-p.position[0],z*cell-p.position[1])-Math.max(...p.extent);
+    if(gap<.71)cost+=12*(.71-gap)
+   }
+   for(const p of neighbors){
+    const gap=Math.hypot(x*cell-p.x,z*cell-p.z);
+    if(gap<1.6)cost+=8*(1.6-gap)
+   }
    open.push({x,z,cost,previous:n,f:cost+1.15*Math.hypot(x-tx,z-tz)})
   }
  }
@@ -578,6 +601,21 @@ function route(pos,dest,strict=false){
  const path=[dest];
  for(let n=best;n.previous;n=n.previous)path.push({x:n.x*cell,z:n.z*cell});
  return path.reverse()
+}
+function sideDoor(d,dir){
+ return {x:d.x+dir*1.23*cos(d.r)+.055*sin(d.r),z:d.z-dir*1.23*sin(d.r)+.055*cos(d.r),r:d.r}
+}
+function chairRoute(pos,d){
+ const options=[];
+ for(const dir of [1,-1]){
+  const gate=sideDoor(d,dir);
+  if(!walkingLane(gate.x,gate.z))continue;
+  const path=route(pos,gate,true);
+  if(path)options.push({gate,path})
+ }
+ const chosen=options.sort((a,b)=>a.path.length-b.path.length)[0];
+ const gate=chosen?.gate||sideDoor(d,1);
+ return [...(chosen?.path||route(pos,gate)),{...d,lower:true,gate}]
 }
 // An interaction owns a single station until work resumes or the employee leaves.
 const verbs={sit:'นั่งพัก',read:'เลือกหนังสือ',water:'รดน้ำ',drink:'ชงเครื่องดื่ม',light:'เปิดไฟ',admire:'ชมผลงาน'};
@@ -598,7 +636,7 @@ export function findSpace(spec){
 // One flood fill checks the proposed front, all work desks and other accessible furniture.
 function reachable(front,others){
   const start={x:0,z:depth-.4};
-  if([front,...others].some(p=>p&&!passable(p.x,p.z)))return false;
+  if([front,...others].some(p=>p&&!walkingLane(p.x,p.z)))return false;
   const targets=[front,...seats,...others].filter(Boolean).map(p=>[p.x*4,p.z*4]);
   const queue=[[0,Math.round(start.z*4)]],seen=new Set();
   for(let i=0;i<queue.length;i++){
@@ -662,12 +700,15 @@ function outing(a,i,t,working){
    for(const angle of angles){
     front=approach(part,angle);
     if(!passable(front.x,front.z)||people.some(b=>b!==a&&b.visit&&Math.hypot(b.visit.dest.x-front.x,b.visit.dest.z-front.z)<.98))continue;
-    path=route(a.node.position,front,true);
+    const staging={x:front.x-.58*sin(front.r),z:front.z-.58*cos(front.r)};
+    path=walkingLane(staging.x,staging.z)?route(a.node.position,staging,true):null;
+    if(path)path.push(front);
+    else path=route(a.node.position,front,true);
     if(path)break
    }
    if(!path)continue;
    const dest=seated(part.spec)?{x:part.position[0],z:part.position[1],r:part.node.rotation.y}:front;
-   if(seated(part.spec))path.push(dest);
+   if(seated(part.spec))path.push({...dest,lower:true,stool:true,gate:{...front,r:dest.r}});
    a.path=path;a.goal={...dest};a.visits=(a.visits||0)+1;
    a.visit={part,use,front,dest,until:t+26};
    break
@@ -675,12 +716,11 @@ function outing(a,i,t,working){
  }
  return a.visit
 }
-function interact(a,visit,moving,t){
+function interact(a,visit,moving,t,trace){
  const use=visit&&!moving?visit.use:'';
  const elapsed=use?t-(visit.arrival??=t):0;
  if(use&&!visit.started){
   visit.started=true;visit.until=t+(use==='motion'?duration(visit.part.spec.motion):10);
-  if(seated(visit.part.spec))a.exit=visit.front;
   if(use==='light'){
    illuminate(visit.part.item);
    warm.position.set(visit.dest.x,visit.part.item.userData.size.y*.8,visit.dest.z);
@@ -721,7 +761,7 @@ function interact(a,visit,moving,t){
    a.node.position.set(visit.dest.x,0,visit.dest.z);
    a.node.rotation.y=visit.dest.r
   }
-  label.dataset.frame=guardedPose(a,visit.part.item,clip,elapsed);
+  label.dataset.frame=guardedPose(a,visit.part.item,clip,elapsed,()=>trace.push(capturePose(a)));
   if(visit.part.item.userData.guard.blocked){
    visit.until=t;
    label.textContent=a.name+' · ลองใช้และแก้ท่าในโรงประดิษฐ์';
@@ -781,7 +821,7 @@ export function sync(state){
  const choice=preview||state.roomStyle||roomPreset(0);
  const styles=JSON.stringify([choice,layoutKey(state),Object.entries(state.objects||{}).map(([id,item])=>[id,item.size,item.parts,item.use,item.motion]),state.deskArt,state.people.map(p=>[p.id,deskStyle(p,state.dressModes?.[p.id])])]);
  if(num!==all.length||styles!==decor){
-   setTheme(choice);nameOffice(officeName,true);
+   traffic.reset();setTheme(choice);nameOffice(officeName,true);
    decor=styles;room(all.length,state.people);num=all.length;
    people.splice(num).forEach(disposeOne);
    warm.intensity=0;
@@ -797,7 +837,7 @@ export function sync(state){
  a=people[i]=person(world,avatar,traits.look,agent.name,false,traits);
  a.signature=signature;
  if(previous)a.node.position.copy(previous);
- else a.node.position.set(i*.42,0,depth+.2)
+ else a.node.position.set((i%3-1)*1.58,0,depth-.6-Math.floor(i/3)*1.38)
  }
  const task=state.crew?.find(t=>t.actor===agent.name);
  a.work=task||state.jobs.find(j=>j.staff===agent.name&&j.state==='run'&&!state.crew?.some(t=>t.job===j.id))||(!state.crew&&state.helpers?.includes(agent.name));
@@ -820,7 +860,13 @@ export function zoom(value,who){near=value;focus=who}
 let today=dayNumber();
 setInterval(()=>{if(today!==dayNumber()&&latest){today=dayNumber();sync(latest)}},30000);
 let last=0;
-const tmp=new V();
+const tmp=new V(),traffic=new Traffic();
+function entry(a,k){
+ if(k>=144)return null;
+ const x=(k%7-3)*1.35,z=depth-.8-Math.floor(k/7)*1.36;
+ if(z< -depth+1)return null;
+ return {x,z}
+}
 function tick(ms){
  requestAnimationFrame(tick);
  if(!world||document.hidden||ms-last<32)return;
@@ -832,7 +878,11 @@ function tick(ms){
  camera.position.copy(focusPoint).add(new V(0,14,22));camera.lookAt(focusPoint);
  camera.zoom+=((near&&!editing()?Math.min(4,(camera.top*2)/4.8):1)-camera.zoom)*(1-Math.exp(-dt*5));
  camera.updateProjectionMatrix();camera.updateMatrixWorld();
+ if(editing())traffic.reset();
+ traffic.begin(people,obstacles(),entry);
  people.forEach((a,i)=>{
+ if(!a.node.visible){a.label.style.visibility='hidden';return}
+ const previousSit=a.pose,previousPhase=a.phase;
  let dest,seat=false;
  const cycle=Math.floor((t+i*4.8)/14)%4,working=a.work||a.queued;
  const visit=outing(a,i,t,working);
@@ -851,37 +901,57 @@ function tick(ms){
  }
  let pos=a.node.position;
  if(!a.goal||a.goal.x!==dest.x||a.goal.z!==dest.z){
-    a.path=a.exit?[a.exit,...route(a.exit,dest)]:route(pos,dest);a.exit=null;a.goal={x:dest.x,z:dest.z}
+    const exit=a.exit;
+    let path;
+    if(working)path=chairRoute(exit||pos,dest);
+    else if(seat){
+     const stool=!!visit;
+     const gate=stool?{...visit.front,r:dest.r}:{x:dest.x+.48*sin(dest.r),z:dest.z+.48*cos(dest.r),r:dest.r};
+     path=[...route(exit||pos,gate),{...dest,lower:true,stool,lounge:!stool,gate}]
+    }else path=route(exit||pos,dest);
+    const leave=exit?.lower?[exit,{...exit,lower:false,rise:true}]:[exit];
+    a.path=exit?[...leave,...path]:path;a.exit=null;a.goal={x:dest.x,z:dest.z}
  }
- while(a.path.length>1&&Math.hypot(a.path[0].x-pos.x,a.path[0].z-pos.z)<.087)a.path.shift();
+ while(a.path.length>1&&(!a.path[0].rise||a.pose<.012)&&Math.hypot(a.path[0].x-pos.x,a.path[0].z-pos.z)<.087)a.path.shift();
  let dx=a.path[0].x-pos.x,dz=a.path[0].z-pos.z,dist=Math.hypot(dx,dz);
- const moving=dist>.045;
+ const point=a.path[0],lower=point.lower;
+ const moving=dist>.045||a.path.length>1;
+ if(lower&&!point.leaving)a.exit={...point.gate,lower:true,leaving:true,stool:point.stool,lounge:point.lounge};
  const taskLight=seats[i].deskLight;
  if(taskLight){
   if(working&&!moving)illuminate(taskLight);
   else if(taskLight.material.userData.roomOnly)taskLight.material.emissiveIntensity=0
  }
- let angle=moving?Math.atan2(dx,dz):dest.r;
+ const dodge=moving&&!point.rise&&!lower&&dist>.001?traffic.steer(a,dx/dist,dz/dist):0;
+ if(dodge){
+  const du=dx-dodge*dz*1.52,dv=dz+dodge*dx*1.52;
+  const norm=dist/Math.hypot(du,dv);
+  dx=du*norm;dz=dv*norm
+ }
+ let angle=lower||point.rise?point.r:moving?Math.atan2(dx,dz):dest.r;
+ if(visit&&!lower&&Math.hypot(pos.x-dest.x,pos.z-dest.z)<.68)angle=dest.r;
  if(!moving&&!working){
   if(!visit&&a.until>t)angle=.2;
   if(visit&&t-visit.arrival>1.25&&['read','drink','light','admire'].includes(visit.use))angle=sin(dest.r)*.56
  }
  let da=angle-a.node.rotation.y;
- a.node.rotation.y+=Math.atan2(sin(da),cos(da))*Math.min(1,dt*8);
- if(moving){
- let step=Math.min(dt*1.83,dist);
+ a.node.rotation.y+=T.MathUtils.clamp(Math.atan2(sin(da),cos(da))*Math.min(1,dt*8),-dt*5,dt*5);
+ const aligned=Math.abs(Math.atan2(sin(da),cos(da)))<.04;
+ if(moving&&dist>0&&(!lower||aligned&&a.pose>.994)){
+ let step=Math.min(dt*(lower?1.28:1.83),dist);
  pos.x+=dx*step/dist;pos.z+=dz*step/dist;a.phase+=step*5.4
  }
- a.pose+=((seat&&!moving?1:0)-a.pose)*Math.min(1,dt*9);
+ a.pose+=((lower?(aligned||point.leaving?1:0):seat&&!moving?1:0)-a.pose)*Math.min(1,dt*(point.rise||lower?3.2:6));
  relax(a);
- let wave=moving?sin(a.phase):0,sit=a.pose;
- a.body.position.y=.902-.122*sit+.036*Math.abs(wave)+.011*sin(t*2.8+i);
- a.body.rotation.x=sit*.1;
+ let wave=moving&&!lower&&!point.rise?sin(a.phase):0,sit=a.pose;
+ a.body.position.z=point.stool?.245*sit:0;
+ a.body.position.y=.902+(point.lounge?.123:point.stool?-.03:-.102)*sit+.036*Math.abs(wave)+.011*sin(t*2.8+i);
+ a.body.rotation.x=sit*.05;
  a.book.visible=!moving&&!working&&(visit?visit.use==='read'&&t-visit.arrival>1:a.likesBooks||cycle===3);
  a.head.rotation.y=.14*sin(t*1.35+i);a.head.rotation.x=.08*sin(t+i)+.09*sit;
  a.legs.forEach((leg,j)=>{
  let swing=(1-2*j)*wave;
- leg.rotation.x=-sit*1.52+swing*.58;leg.userData.knee.rotation.x=sit*1.58+Math.max(0,-swing)*.48;
+ leg.rotation.x=-sit*1.62+swing*.58;leg.userData.knee.rotation.x=sit*1.57+Math.max(0,-swing)*.48;
  a.arms[j].rotation.x=-swing*.54-(a.book.visible?1.21:(working?1.27:.75)*sit)+sin(t*(working?11:2.1)+j+i)*.072;
  a.arms[j].rotation.z=(2*j-1)*.115;
  });
@@ -891,7 +961,21 @@ function tick(ms){
  label.classList.remove('talk');
  if((!visit||moving)&&label.textContent!==a.name)label.textContent=a.name
  }
- interact(a,visit,moving,t);
+ const trace=[];
+ const using=!moving&&visit?.use==='motion';
+ const entering=using&&!visit.started;
+ const mechanism=using?capturePose({node:visit.part.item}):null;
+ interact(a,visit,moving,t,trace);
+ const action=traffic.resolve(a,{moving,using,entering,trace,dt,goal:a.path[0],walkable:passable});
+ label.dataset.avoid=action==='clear'&&dodge?'steer':action;
+ if(action==='wait'||action==='yield'){
+  a.pose=previousSit;a.phase=previousPhase;
+  if(using){
+   restorePose(mechanism);rollbackGuard(visit.part.item);
+   if(entering){visit.started=false;visit.arrival=null}
+   else visit.arrival+=dt
+  }
+ }
  let q=tmp.copy(pos);q.y=2.83-sit*.12;q.project(camera);
  label.style.left=(q.x+1)*50+'%';label.style.top=(1-q.y)*50+'%';
  label.style.visibility=Math.abs(q.x)<.96&&Math.abs(q.y)<.91?'visible':'hidden';

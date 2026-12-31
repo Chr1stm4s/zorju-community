@@ -55,7 +55,8 @@ export function inspector(item,clip){
 }
 
 const watches=new WeakMap();
-export function guardedPose(rig,item,clip,time){
+export function rollbackGuard(item){watches.delete(item)}
+export function guardedPose(rig,item,clip,time,onStep){
  let watch=watches.get(item);
  function draw(t){
   relax(rig);
@@ -75,7 +76,8 @@ export function guardedPose(rig,item,clip,time){
   watch.next=watch.timeline.next();
   if(t<=watch.time&&watch.safe!==null)continue;
   const r=draw(t);extra+=1+r.extra;
-  if(r.peak)result=r;else watch.safe=t
+  if(r.peak)result=r;
+  else{watch.safe=t;onStep?.()}
  }
  if(!result)result=draw(time);
  watch.time=time;watch.frames++;

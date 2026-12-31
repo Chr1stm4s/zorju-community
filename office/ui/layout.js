@@ -19,7 +19,7 @@ export function startFloor(width,depth,parent,cam,plan){
 function orient(part,[x,z,turn]){
  const r=part.base+turn*Math.PI/2;
  part.position=[x,z,turn];part.node.position.set(x,0,z);part.node.rotation.y=r;
- if(part.seat)Object.assign(part.seat,{x:x-.44*Math.sin(r),z:z-.44*Math.cos(r),cx:x,cz:z,r});
+ if(part.seat)Object.assign(part.seat,{x:x-.76*Math.sin(r),z:z-.76*Math.cos(r),cx:x,cz:z,r});
 }
 export function addPiece(id,kind,node,x,z,r,seat=null,name='',extent=bounds[kind]){
  const part={id,node,kind,extent,base:r,seat,title:name||titles[id],origin:[x,z,0]};
@@ -199,6 +199,16 @@ export function applyChoice(message,allowed){
   for(const [p,pos,visible] of old){orient(p,pos);p.node.visible=visible}
  }
 }
+export function obstacles(){
+ const all=fixtures.map(volume=>({volume}));
+ for(const part of items.values()){
+  if(!part.node.visible)continue;
+  const volume=space(part,part.position);
+  const solids=volume.spans.filter(s=>!s.from.s.mat);
+  all.push({part,volume:{...volume,spans:solids},rest:part.spec?space(part,part.position,true):null})
+ }
+ return all
+}
 export function blocked(x,z){
  for(const p of items.values()){
   if(!p.node.visible||p.seat)continue;
@@ -216,7 +226,7 @@ export function blocked(x,z){
 }
 export function couch(){
  const part=items.get('sofa'),r=part.node.rotation.y;
- return {x:part.position[0]+.36*Math.sin(r),z:part.position[1]+.36*Math.cos(r),r}
+ return {x:part.position[0]+.59*Math.sin(r),z:part.position[1]+.59*Math.cos(r),r}
 }
 // Keep the front clear even for wide objects rotated against a wall.
 export function clearance(size,spec){

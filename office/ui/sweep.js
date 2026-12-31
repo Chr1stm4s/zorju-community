@@ -1,7 +1,8 @@
 // All measurements are in furniture-local metres. Broad-phase boxes never
 // assert a collision. Only the rendered triangle surfaces may do that.
 import * as T from './three.module.js';
-import {intersectsMesh,surface} from './mesh-contact.js';
+import {capturePose,bodyPath} from './body-path.js';
+import {intersectsMesh} from './mesh-contact.js';
 const V=T.Vector3,eps=1e-6;
 const points=new WeakMap();
 function vertices(s){
@@ -64,18 +65,30 @@ export function separated(a,b,limit=eps){
 }
 function planeGap(a,b,limit){
  const d=b.box.getCenter(new V()).sub(a.box.getCenter(new V()));
- let closest;
- for(let k=0;k<12;k++){
-  if(d.lengthSq()<1e-18)return false;
+ // Retain a simplex rather than just its closest point. At shallow
+ // contacts an edge-only search can oscillate between adjacent faces.
+ let simplex=[],distance=Infinity;
+ const zero=new V(),triangle=new T.Triangle();
+ for(let k=0;k<24;k++){
+  if(d.lengthSq()<1e-20)return false;
   d.normalize();
   const p=extreme(a,d).sub(extreme(b,d.clone().negate()));
   if(p.dot(d)+a.pad+b.pad<=limit)return true;
-  if(!closest)closest=p;
-  else{
-   const edge=p.sub(closest);
-   if(edge.lengthSq()<1e-18)return false;
-   closest.addScaledVector(edge,T.MathUtils.clamp(-closest.dot(edge)/edge.lengthSq(),0,1))
+  let closest=p,face=[p];
+  for(let i=0;i<simplex.length;i++){
+   const q=simplex[i],edge=q.clone().sub(p);
+   if(edge.lengthSq()<1e-20)return false;
+   const onEdge=p.clone().addScaledVector(edge,T.MathUtils.clamp(-p.dot(edge)/edge.lengthSq(),0,1));
+   if(onEdge.lengthSq()<closest.lengthSq()){closest=onEdge;face=[p,q]}
+   for(let j=0;j<i;j++){
+    triangle.set(p,q,simplex[j]);
+    if(triangle.getArea()<1e-16)continue;
+    const onFace=triangle.closestPointToPoint(zero,new V());
+    if(onFace.lengthSq()<closest.lengthSq()){closest=onFace;face=[p,q,simplex[j]]}
+   }
   }
+  if(closest.lengthSq()>=distance)return false;
+  distance=closest.lengthSq();simplex=face;
   d.copy(closest).negate()
  }
  return false
@@ -105,18 +118,12 @@ export function swept(from,to){
  const pad=radius*Math.min(2,angle*angle/8);
  const box=from.box.clone().union(to.box);
  if(pad)box.expandByVector(new V(pad,yaw?0:pad,pad));
- const size=from.s.box.getSize(new V());
- return {from,to,box,pad,travel,step:Math.min(.003,Math.min(size.x,size.y,size.z)*.2)}
+ return {from,to,box,pad,travel}
 }
 function overlap(a,b){
  return Math.min(a.max.x,b.max.x)-Math.max(a.min.x,b.min.x)>eps&&
         Math.min(a.max.y,b.max.y)-Math.max(a.min.y,b.min.y)>eps&&
         Math.min(a.max.z,b.max.z)-Math.max(a.min.z,b.min.z)>eps
-}
-function needsSplit(a,b){
- if(!overlap(a.box,b.box))return false;
- if(a.travel+b.travel<=Math.max(eps,Math.min(a.step,b.step)))return false;
- return !separated(a,b)
 }
 const relative=new T.Matrix4();
 function intersects(a,b){
@@ -132,12 +139,9 @@ function rigid(track,node){
  return JSON.stringify([keys,yawOnly?[origin.x,origin.z]:origin.toArray()])
 }
 function bodyParts(item,rig){
- const inv=item.matrixWorld.clone().invert(),all=[];
- rig.body.traverseVisible(node=>{
-  if(node.isMesh&&node.material.visible)
-   all.push(snapshot(surface(node.geometry),new T.Matrix4().multiplyMatrices(inv,node.matrixWorld)))
- });
- return all
+ const base=item.matrixWorld.clone().invert();
+ if(rig.node.parent)base.multiply(rig.node.parent.matrixWorld);
+ return capturePose(rig,base)
 }
 export function mechanismCheck(item,clip){
  const tracks=new Map((clip.tracks||[]).map(t=>[t.part,t]));
@@ -222,11 +226,11 @@ export function mechanismCheck(item,clip){
    const low=extreme(span,new V(0,-1,0)).y;
    if(low-span.pad<-.001)return {part:i,collision:'unresolved floor clearance '+i}
   }
-  for(let i=0;i<x.actor.length;i++){
-   const p=x.actor[i],q=y.actor[i];
-   if(!q||p.s!==q.s)continue;
-   const a=swept(p,q);
-   for(const b of parts)if(needsSplit(a,b))return true
+  for(const a of bodyPath(x.actor,y.actor).spans){
+   for(const b of parts){
+    if(!a.travel&&!b.travel||!overlap(a.box,b.box))continue;
+    if(!separated(a,b))return true
+   }
   }
   return false
  }

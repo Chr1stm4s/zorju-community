@@ -72,9 +72,25 @@ function build(part,yaw,parked){
    }
    for(const child of n.children)collect(child,m)
   }
-  collect(item||part.node,root,true)
+  if(!item&&part.node.userData.components){
+   // Rendering batches by material. Retain individual solids for the
+   // gaps below a desk and between the sofa and coffee table.
+   for(const {s,local} of part.node.userData.components)reserve(snapshot(s,root.clone().multiply(local)))
+  }else collect(item||part.node,root,true)
  }
  return {spans,box}
+}
+export function rememberComponents(group){
+ const components=[];
+ group.updateWorldMatrix(true,true);
+ const inv=group.matrixWorld.clone().invert();
+ group.traverse(o=>{
+  if(!o.isMesh||o.userData.ignoreClearance)return;
+  if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();
+  components.push({s:{geometry:o.geometry,box:o.geometry.boundingBox,mat:o.userData.walkable},
+                   local:inv.clone().multiply(o.matrixWorld)})
+ });
+ group.userData.components=components
 }
 export function space(part,[x,z,turn],parked=false){
  let angles=cache.get(part);
