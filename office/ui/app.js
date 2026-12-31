@@ -1,3 +1,4 @@
+import {modelEvent,openPicker} from './models.js';
 import {creator} from './creator.js';
 import {sync,zoom,speak,board} from './room.js';
 import {drawTime,replaying,replay,stopReplay} from './activity.js';
@@ -24,7 +25,7 @@ function prefs(){
   select.value=person.model||'';
   label.append(select);$('employees').append(label)
  }
- $('model').replaceChildren(...(state.models.length?state.models:['']).map(x=>new Option(x||'ไม่พบ Ollama',x)));
+ $('model').replaceChildren(...(state.models.length?state.models:['']).map(x=>new Option(x||'ยังไม่ได้เลือก',x)));
  if(p.model&&state.models.includes(p.model))$('model').value=p.model;
  $('install').checked=!!p.install;
  $('talk').checked=p.talk??true;$('mic').checked=p.mic??true;
@@ -43,7 +44,18 @@ $('setup').onsubmit=e=>{
 };
 $('dismiss').onclick=()=>$('preview').close();$('preview').onclose=()=>{if(!$('preview').open)$('content').replaceChildren()};
 window.onkeydown=e=>{if(e.ctrlKey&&e.key===','){e.preventDefault();prefs()}};
+$('getBrain').onclick=()=>openPicker('library',state.models,$('model').value,send,()=>{});
 function receive(m){
+ if(m.event==='catalog'||m.event==='download')return modelEvent(m);
+ if(m.event==='state'&&$('prefs').open){
+  for(const select of document.querySelectorAll('#model,#employees select')){
+   const current=select.value;
+   if(select.id==='model'&&m.models.length)select.replaceChildren(...m.models.map(x=>new Option(x,x)));
+   for(const name of m.models)if(!Array.from(select.options).some(o=>o.value===name))select.add(new Option(name,name));
+   if(m.models.includes(current))select.value=current
+  }
+  if($('library').open)modelEvent(m)
+ }
  switch(m.event){
  case 'state':
  state=m;if(replaying())break;
@@ -61,14 +73,14 @@ function receive(m){
  configured=!!m.prefs.owner;
  if(!m.prefs.mic||!m.enrolled)$('listening').textContent=m.enrolled?'ปิดไมค์':'รอลงทะเบียนเสียง';
  else if(!m.people.length)$('line').textContent='ลองพูด “รับพนักงานชื่อมิน”';
- if(m.people.length&&!m.prefs.model&&!state.models.length)$('line').textContent='ติดตั้งโมเดลใน Ollama แล้วเลือกสมองในการตั้งค่า';
+ if(m.people.length&&!m.prefs.model&&!state.models.length)$('line').textContent='เปิดการตั้งค่าเพื่อดาวน์โหลดสมองที่เหมาะกับเครื่องนี้';
  if(first&&m.prefs.owner&&m.jobs.some(j=>j.state==='waiting'))$('line').textContent='ทีมมีคำถามค้างอยู่ ลองพูดว่า “ทุกคน มีคำถามอะไร”';
  first=false;break;
  case 'recruited':
  case 'recruitError':
  creator(m,send);
  if(m.event==='recruited'){
-  $('line').textContent=!state.models.length?'ติดตั้งโมเดลใน Ollama แล้วเลือกสมองในการตั้งค่า':!state.enrolled?'เปิดการตั้งค่าเพื่อลงทะเบียนเสียง แล้วเรียก '+m.name:'เรียก '+m.name+' แล้วบอกงานได้เลย';
+  $('line').textContent=!state.models.length?'เปิดการตั้งค่าเพื่อดาวน์โหลดสมองที่เหมาะกับเครื่องนี้':!state.enrolled?'เปิดการตั้งค่าเพื่อลงทะเบียนเสียง แล้วเรียก '+m.name:'เรียก '+m.name+' แล้วบอกงานได้เลย';
   speak(m.name,'สวัสดี เรียกฉันว่า '+m.name)
  }
  break;

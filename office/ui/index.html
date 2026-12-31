@@ -23,8 +23,7 @@
 <label>ถนัดเรื่องอะไร <small>ไม่บังคับ</small><input id="newSkill" maxlength="120" placeholder="เช่น ทำกราฟิก เขียนเรื่องสั้น"></label>
 </div>
 <div data-page="2" hidden>
-<p id="brainCopy"></p><div id="brains"></div>
-<button type="button" id="scanModels">ค้นหาโมเดลอีกครั้ง</button>
+<div id="creatorPicker"></div>
 </div>
 <div data-page="3" hidden>
 <p id="powerCopy"></p>
@@ -36,12 +35,21 @@
 <p id="creationError" role="alert" hidden></p>
 <div class="journey"><button type="button" id="previous" aria-label="ย้อนกลับ">←</button><button id="forward" type="submit"></button></div>
 </form></dialog>
+<dialog id="library" aria-labelledby="libTitle"><div class="top"><h2 id="libTitle">เลือกสมองเริ่มต้น</h2><button type="button" id="exitLibrary" aria-label="ปิด">×</button></div>
+<div id="picker">
+<div id="spec" role="status"></div>
+<div id="brains"></div>
+<div id="transfer" hidden><div id="progress"><div></div></div><button type="button" id="cancelPull">หยุด</button></div>
+<div id="notice" role="status"></div>
+<button type="button" id="scanModels">ค้นหาโมเดลอีกครั้ง</button>
+</div><button type="button" id="acceptBrain">ใช้เป็นสมองเริ่มต้น</button></dialog>
 <dialog id="prefs"><form id="setup"><div class="top"><h2>ตั้งค่าออฟฟิศ</h2><button type="button" id="close" aria-label="ปิด">×</button></div>
 <p>ใช้งานฟรีในเครื่องนี้ · Zorju Subscription ยังไม่เปิดบริการ</p>
 <label>ชื่อออฟฟิศ<input id="officeName" maxlength="32" required></label>
 <div class="fields"><label>ให้ทีมเรียกคุณว่า<input id="owner" maxlength="26" placeholder="คุณ"></label><label>สมองเริ่มต้น<select id="model"></select></label></div>
+<button id="getBrain" type="button">ดูรุ่นที่แนะนำและดาวน์โหลดสมอง</button>
 <label>เล่าเรื่องตัวคุณและสิ่งที่ชอบ<input id="intro" maxlength="320" placeholder="ชอบอ่านหนังสือ ชอบโทนอบอุ่น"></label>
-<section><b>พนักงานและสมอง</b><div id="employees"></div><button id="hire" type="button">＋ สร้างพนักงาน</button></section>
+<section><b>พนักงานและสมอง</b><p>เลือกแยกรายคน หรือเลือก “ใช้สมองเริ่มต้น” เพื่อใช้รุ่นที่ตั้งไว้ด้านบน</p><div id="employees"></div><button id="hire" type="button">＋ สร้างพนักงาน</button></section>
 <div class="checks"><label><input type="checkbox" id="talk"> พูดตอบด้วยเสียงในเครื่อง</label><label><input type="checkbox" id="mic"> เปิดไมค์แม้ย่อหน้าต่าง</label></div>
 <section><b id="registered">เสียงเจ้าของ</b><p id="enrollText">อ่าน 3 ประโยคในที่เงียบเพื่อเริ่มสั่งงาน เก็บลักษณะเสียงและข้อความไว้ในเครื่อง ระบบทดลองยังอาจจำเสียงผิดได้</p>
 <button type="button" id="enroll">ลงทะเบียนเสียง</button></section>

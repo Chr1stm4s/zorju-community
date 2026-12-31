@@ -5,7 +5,7 @@ import numpy as np
 import sherpa_onnx as so
 
 ROOT = Path(__file__).resolve().parent
-MODELS = ROOT / "models"
+MODELS = (Path(sys.executable).parent if getattr(sys,'frozen',False) else ROOT) / "models"
 RATE = 16000
 
 def unit(v):

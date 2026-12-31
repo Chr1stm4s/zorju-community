@@ -79,6 +79,13 @@ internal sealed class OfficeHost : Form {
         BackColor=Color.FromArgb(22,54,55);
         view.Dock=DockStyle.Fill;view.DefaultBackgroundColor=BackColor;
         Controls.Add(view);Controls.Add(status);status.BringToFront();
+#if NET
+        FormBorderStyle=FormBorderStyle.None;
+        Padding=new Padding(5);
+        Controls.Add(new OfficeFrame(this));
+        MaximizedBounds=Screen.FromControl(this).WorkingArea;
+        LocationChanged+=(_,_)=>{if(WindowState==FormWindowState.Normal)MaximizedBounds=Screen.FromControl(this).WorkingArea;};
+#endif
         SystemEvents.SessionSwitch+=LockChanged;
         var guard=new System.Windows.Forms.Timer{Interval=45000};
         guard.Tick+=delegate{guard.Stop();if(smoke.Length>0)Close();};
@@ -138,6 +145,17 @@ internal sealed class OfficeHost : Form {
     void Log(string message){
         try{File.AppendAllText(Path.Combine(directory,"diagnostics.txt"),DateTime.Now.ToString("s")+" "+message+"\r\n");}catch{}
     }
+#if NET
+    protected override void WndProc(ref Message m){
+        base.WndProc(ref m);
+        if(m.Msg!=0x84||WindowState!=FormWindowState.Normal)return;
+        var p=PointToClient(new Point(unchecked((int)m.LParam.ToInt64())));
+        int edge=p.X<Padding.Left?1:p.X>=Width-Padding.Right?2:0;
+        if(p.Y<Padding.Top)m.Result=12+edge;
+        else if(p.Y>=Height-Padding.Bottom)m.Result=15+edge;
+        else if(edge!=0)m.Result=9+edge;
+    }
+#endif
     void Fail(string message){Log(message);status.Text="เปิดออฟฟิศไม่สำเร็จ · "+message;status.Visible=true;status.BringToFront();}
     void Write(string message){
         lock(sync){if(channel!=null&&worker!=null&&!worker.HasExited)channel.WriteLine(message);}

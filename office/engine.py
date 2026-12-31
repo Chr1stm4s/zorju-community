@@ -12,7 +12,7 @@ def summary(x):
     parts=re.split(r'[\n.!?]+',x)
     return ' · '.join(v.strip() for v in parts if v.strip())[:160]
 
-import handoff,sheets,forms,activity_view
+import model_store,handoff,sheets,forms,activity_view
 
 class Office:
     def __init__(self,path,emit):
@@ -21,6 +21,7 @@ class Office:
         self.output=self.root/'ผลงาน'
         self.output.mkdir(exist_ok=True)
         self.emit=emit
+        self.model_store=model_store.Manager(self)
         self.lock=threading.RLock()
         self.db=sqlite3.connect(path/'office.db',check_same_thread=False,isolation_level=None)
         self.db.row_factory=sqlite3.Row
@@ -745,6 +746,9 @@ class Office:
             self.state()
             j=self.job()
             if j and j['file']:self.preview(j,True)
+        elif action=='catalog':self.model_store.scan()
+        elif action=='download':self.model_store.start(m.get('name'),m.get('approved') is True)
+        elif action=='cancelDownload':self.model_store.stop.set()
         elif action=='recruit': self.recruit(m)
         elif action=='configure': self.configure(m)
         elif action=='enroll': self.voices.enroll(bool(m['active']))
@@ -770,6 +774,10 @@ def main():
         return lab.child()
     sys.stdout.reconfigure(encoding='utf8')
     sys.stderr.reconfigure(encoding='utf8')
+    if getattr(sys,'frozen',False) and sys.argv[1:]==['--prepare-speech']:
+        import speech_assets
+        speech_assets.ensure(Path(sys.executable).parent/'models')
+        return
     import voice
     if sys.argv[1:]==['--audio-test']:
         import sounddevice

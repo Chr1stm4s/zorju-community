@@ -7,9 +7,9 @@
     <AssemblyName>Zorju</AssemblyName>
     <Product>Zorju</Product>
     <Description>Zorju • Local desktop assistant</Description>
-    <Version>8.12.0</Version>
+    <Version>8.13.0</Version>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
-    <SelfContained>false</SelfContained>
+    <SelfContained>true</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <DebugType>none</DebugType>

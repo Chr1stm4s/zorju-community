@@ -6,6 +6,8 @@
 | --- | --- |
 | ฉากและตัวละคร 3D | `office/ui/room.js` |
 | สร้างออฟฟิศและพนักงาน | `office/ui/creator.js`, `office/ui/creator.css` |
+| แนะนำและดาวน์โหลดโมเดล | `office/model_store.py`, `office/ui/models.js` |
+| ตัวติดตั้ง Windows | `setup/Setup.cs`, `setup/Install.cs`, `setup/package.ps1` |
 | ข้อมูลในเครื่องและคำสั่ง | `office/engine.py` |
 | ทีมและสมอง | `office/brain.py`, `office/work.py` |
 | เสียง | `office/voice.py` |

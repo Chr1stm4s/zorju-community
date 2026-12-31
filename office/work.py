@@ -22,7 +22,7 @@ def api(url,body=None,timeout=5,binary=False):
 def models():
     try:
         return [r['name'] for r in api(OLLAMA+'/api/tags',timeout=2)['models']
-                if not re.search(r'embed|cloud|remote',r['name'],re.I)]
+                if not r.get('remote_host') and not r.get('remote_model') and not re.search(r'embed|cloud|remote',r['name'],re.I)]
     except (OSError,ValueError,KeyError): return []
 
 def check_queue(url):
