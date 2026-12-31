@@ -84,7 +84,7 @@ function articulated(spec,limit){
    root.joints.set(id,node)
   }else fixed.push(g);
   const circular=['sphere','cylinder','cone'].includes(part.shape)&&part.tilt===0&&part.size[0]===part.size[2];
-  root.surfaces.push({node,vertices:g.attributes.position,box:g.boundingBox.clone(),circular})
+  root.surfaces.push({node,vertices:g.attributes.position,box:g.boundingBox.clone(),circular,ringSegments:part.shape==='ring'?primitives.ring.parameters.tubularSegments:0})
  });
  // The automatic lift spans the gap between stacked levels. Its full
  // rendered cylinder participates in the same mesh and sweep queries.

@@ -35,14 +35,41 @@ function extreme(a,d){
 }
 // Search for a separating plane between the swept convex hulls. A failed
 // search means "subdivide", never "hit" (important for holes and grazing).
-function separated(a,b){
+// Decompose a torus along its tubular segments. The convex hull of the
+// whole mesh would seal the opening even when a spindle can pass through.
+const sectors=new WeakMap();
+function arcs(span){
+ const s=span.from.s,n=s.ringSegments;
+ if(!n)return [span];
+ if(!sectors.has(s)){
+  const buckets=Array.from({length:n},()=>[]);
+  for(let i=0;i<s.vertices.count;i++){
+   buckets[Math.floor(i/6)%n].push(s.vertices.getX(i),s.vertices.getY(i),s.vertices.getZ(i))
+  }
+  sectors.set(s,buckets.map(values=>{
+   const vertices=new T.Float32BufferAttribute(values,3);
+   return {vertices,box:new T.Box3().setFromBufferAttribute(vertices)}
+  }))
+ }
+ return sectors.get(s).map(piece=>{
+  const convert=p=>snapshot(piece,p.m,p.r);
+  return swept(convert(span.from),convert(span.to))
+ })
+}
+export function separated(a,b,limit=eps){
+ if(planeGap(a,b,limit))return true;
+ if(!a.from.s.ringSegments&&!b.from.s.ringSegments)return false;
+ const right=arcs(b);
+ return arcs(a).every(x=>right.every(y=>planeGap(x,y,limit)))
+}
+function planeGap(a,b,limit){
  const d=b.box.getCenter(new V()).sub(a.box.getCenter(new V()));
  let closest;
  for(let k=0;k<12;k++){
   if(d.lengthSq()<1e-18)return false;
   d.normalize();
   const p=extreme(a,d).sub(extreme(b,d.clone().negate()));
-  if(p.dot(d)+a.pad+b.pad<=eps)return true;
+  if(p.dot(d)+a.pad+b.pad<=limit)return true;
   if(!closest)closest=p;
   else{
    const edge=p.sub(closest);
@@ -54,10 +81,10 @@ function separated(a,b){
  return false
 }
 
-function snapshot(s,m,r=null){
+export function snapshot(s,m,r=null){
  return {s,m,r,box:s.box.clone().applyMatrix4(m)}
 }
-function swept(from,to){
+export function swept(from,to){
  const a=from.m.elements,b=to.m.elements;
  const shift=Math.hypot(a[12]-b[12],a[13]-b[13],a[14]-b[14]);
  let angle=0,yaw=false;
@@ -172,13 +199,29 @@ export function mechanismCheck(item,clip){
   const parts=x.parts.map((s,i)=>s===y.parts[i]?staticSweep[i]:swept(s,y.parts[i]));
   for(const {i,j,joined} of pairs){
    const a=parts[i],b=parts[j];
+   // A telescoping rod ends at the underside of its driver. Compare in
+   // the driver's moving frame: the y offsets cancel at every instant
+   // for yaw-only movement, including a clamped rod at the lower stop.
+   if(b.from.s.extension&&a.from.s.node===item.lift.driver&&
+      [a.from,a.to].every(p=>!p.r.x&&!p.r.z)&&
+      a.from.box.min.y>=b.from.box.max.y-eps&&a.to.box.min.y>=b.to.box.max.y-eps)continue;
+   if(!a.travel&&!b.travel)continue; // Endpoints already checked against the triangles.
    if(joined&&jointContact(rest[i],rest[j],a.from,b.from)&&jointContact(rest[i],rest[j],a.to,b.to)
       &&a.travel+b.travel<.004)continue;
-   if(needsSplit(a,b))return true
+   if(overlap(a.box,b.box)&&!separated(a,b)){
+    // No minimum travel or time step can prove two moving parts clear.
+    // Subdivide until separated or conservatively block at numerical precision.
+    return {part:i,collision:'unresolved clearance '+i+' / '+j}
+   }
   }
   // Include the floor and all visible actor meshes, even if the object
   // itself did not move. Re-solve IK at the actual intermediate times.
-  for(const i of ids)if(parts[i].box.min.y<-.001&&parts[i].travel>.001)return true;
+  for(const i of ids){
+   const span=parts[i];
+   if(span.box.min.y>=-.001)continue;
+   const low=extreme(span,new V(0,-1,0)).y;
+   if(low-span.pad<-.001)return {part:i,collision:'unresolved floor clearance '+i}
+  }
   for(let i=0;i<x.actor.length;i++){
    const p=x.actor[i],q=y.actor[i];
    if(!q||p.s!==q.s)continue;

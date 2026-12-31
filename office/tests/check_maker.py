@@ -40,12 +40,16 @@ with tempfile.TemporaryDirectory() as directory,sync_playwright() as api,context
             if len(history)<13:return dict(action='stance',turn=1,distance=0,lean=0)
             return dict(action='reshape',part=5,move=[0,-15,0],scale=[22,20,100],tilt=0,lean=0)
         cleanup.enter_context(patch.object(rehearsal,'decide',side_effect=choose))
+    repairs=[]
     events=[]
     def emit(event,**data):
         if event=='motionTrial' and '--local' in sys.argv:
             # Keep generated geometry and motion for reproducing failed trials in this isolated test.
             (shots/(data['token']+'.json')).write_text(json.dumps(data['item'],ensure_ascii=False),encoding='utf8')
         if event in ('motionProgress','decorStatus'):print(event,data,flush=True)
+        if event in ('layoutChoice','layoutRepaired'):
+            print(event,data,flush=True)
+            if event=='layoutRepaired':repairs.append(data)
         events.append(dict(event=event,**data))
     office=engine.Office(Path(directory),emit)
     cleanup.callback(office.db.close)
@@ -76,8 +80,11 @@ with tempfile.TemporaryDirectory() as directory,sync_playwright() as api,context
             (shots/(m['token']+'.jpg')).write_bytes(b64decode(result['image']))
             print('trial', {k:v for k,v in result.items() if k!='image'},flush=True)
         if op in ('hello','refresh'):office.state()
+        elif op.startswith('layout'):
+            if op=='layoutSuggest':print('alternatives',m['options'],flush=True)
+            office.dispatch(m)
         elif op.startswith('decor') or op in ('objectUse','motionResult'):office.dispatch(m)
-        elif op in ('animateObject','makeObject','storeObject','setDesk','layoutSave','dropObject'):office.dispatch(m)
+        elif op in ('animateObject','makeObject','storeObject','setDesk','dropObject'):office.dispatch(m)
         drain()
     page.expose_function('submitNative',command)
     def shot(name):
@@ -110,7 +117,63 @@ with tempfile.TemporaryDirectory() as directory,sync_playwright() as api,context
         source=Path(sys.argv[sys.argv.index('--repair')+1])
         original=json.loads(source.read_text(encoding='utf8'))
         office.set('objects',{'art1':original})
+    if '--room-repair' in sys.argv:
+        if '--local' not in sys.argv:
+            cleanup.enter_context(patch('life.choose_layout',return_value=1))
+        frames=[dict(ms=900,left=[-1,0,0,0],right=[-1,0,0,0],body=[0,0,0],look=[0,0])]
+        keys=[dict(ms=1,rotation=[0,0,0],shift=[x,0,0],glow=0,hue=0) for x in [60,0]]
+        clip=motion.validate(dict(action='เลื่อน',description='ดึงถาด',cycles=1,support='floor',
+            frames=frames,tracks=[dict(part=1,pivot=[0,0,0],keys=keys)]),2)
+        def block(y,h,color):
+            return dict(shape='round',size=[100,h,65],center=[0,y,0],tilt=0,color=color)
+        objects=dict(art1=dict(name='ถาดเลื่อน',use='motion',size='medium',motion=clip,
+                       parts=[block(23,46,'#985433'),block(51,9,'#ffb844')]),
+                     art2=dict(name='ตู้ไม้',size='medium',use='admire',parts=[block(32,64,'#408f8a')]))
+        old=dict(art1=[-.9,1.1,0],art2=[.9,1.1,0])
+        office.set('objects',objects)
+        office.set('floorPlan',old)
+        office.set('autoDecor','--manual' not in sys.argv)
+        office.set('decorDay',__import__('datetime').date.today().isoformat())
     page.goto('https://office.zorju.invalid/')
+    if '--room-repair' in sys.argv:
+        page.wait_for_selector('body.ready')
+        def stations():
+            return page.evaluate("async()=> (await import('./layout.js')).stations().map(p=>p.id)")
+        assert not stations(),stations()
+        shot('held')
+        if '--manual' in sys.argv:
+            page.click('#settings')
+            page.click('#arrange')
+            page.click('#saveFloor')
+            assert page.is_visible('#saveFloor') and 'อาจชนกัน' in page.inner_text('#floorHint')
+            page.click('#repairFloor')
+            assert not page.is_disabled('#undoFloor')
+            page.click('#undoFloor')
+            page.click('#saveFloor')
+            assert page.is_visible('#saveFloor') and 'อาจชนกัน' in page.inner_text('#floorHint')
+            page.click('#repairFloor')
+            page.click('#saveFloor')
+            page.wait_for_selector('#prefs[open]')
+            assert not repairs and not errors and office.get('floorPlan')!=old
+            assert sorted(stations())==sorted(old)
+            print('Manual repair, undo and save OK')
+            sys.exit(0)
+        deadline=time.monotonic()+155
+        while not repairs and not errors and time.monotonic()<deadline:
+            page.wait_for_timeout(150)
+            drain()
+        assert not errors and repairs,errors
+        assert repairs[0]['model']==office.available[0],repairs
+        new=office.get('floorPlan')
+        assert new.keys()==old.keys() and sum(old[k]!=new[k] for k in old)==1,new
+        assert sorted(stations())==sorted(old)
+        shot('repaired')
+        page.reload()
+        page.wait_for_selector('body.ready')
+        assert sorted(stations())==sorted(old) and office.get('floorPlan')==new
+        assert not errors,errors
+        print('Verified saved placement after reload',new)
+        sys.exit(0)
     if '--repair' in sys.argv:
         page.click('#settings')
         page.click('#openMaker')

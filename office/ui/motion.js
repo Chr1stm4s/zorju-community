@@ -13,7 +13,7 @@ function channel(keys,initial,span){
  const times=keys.map(k=>total+=span(k));
  return {times,keys,total,initial}
 }
-function compile(clip){
+export function compile(clip){
  if(cache.has(clip))return cache.get(clip);
  let frames=clip.frames,tracks=clip.tracks;
  if(!tracks){

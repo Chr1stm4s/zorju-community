@@ -1,4 +1,4 @@
-import json,sys,time,unittest,tempfile
+import contextlib,json,sys,time,unittest,tempfile
 from pathlib import Path
 from unittest.mock import Mock,patch
 from urllib.parse import urlparse,parse_qs
@@ -47,6 +47,44 @@ class LifeTests(unittest.TestCase):
         self.assertTrue(life.valid_layout(dict(desk1=[2.5,-2,3],cup=[0,0,0]),rows))
         for bad in [dict(desk2=[0,0,1]),dict(cat=[0,0,4]),dict(left=[float('nan'),1,2]),dict(sofa=[0,2]),dict(file=['a','b',0])]:
             self.assertFalse(life.valid_layout(bad,rows))
+
+    def test_room_repair_is_token_bound_and_never_replaces_a_newer_plan(self):
+        with tempfile.TemporaryDirectory() as root,contextlib.ExitStack() as stack:
+            office=engine.Office(Path(root),Mock())
+            stack.callback(office.db.close)
+            office.state=Mock()
+            office.sql("INSERT INTO people(name,look,skill,model) VALUES('A','0','design','local:4b')")
+            office.available=['local:4b']
+            floor=dict(cup=[0,1,0])
+            options=[dict(cup=[1,1,0]),dict(cup=[2,2,2])]
+            office.set('floorPlan',floor)
+            def suggest(plans=options):
+                with patch.object(life.threading,'Thread') as worker,patch.object(life,'choose_layout',return_value=1):
+                    office.dispatch(dict(op='layoutSuggest',token='plan',before=floor,options=plans))
+                    if worker.called:worker.call_args.kwargs['target']()
+            def apply(token='plan'):
+                office.dispatch(dict(op='layoutApply',token=token,data={'cup':[9,9,0]}))
+                return office.get('floorPlan')
+            suggest([{}])
+            self.assertEqual(apply(),floor)
+            suggest()
+            self.assertEqual(apply('wrong'),floor)
+            office.set('floorPlan',options[0])
+            self.assertEqual(apply(),options[0])
+            office.set('floorPlan',floor)
+            suggest()
+            office.set('autoDecor',False)
+            self.assertEqual(apply(),floor)
+            office.set('autoDecor',True)
+            suggest()
+            self.assertEqual(apply(),options[1])
+            office.set('floorPlan',floor)
+            self.assertEqual(apply(),floor)
+
+    def test_layout_model_can_only_select_an_index(self):
+        for bad in ('{"index":-1}','{"index":true}','{"index":2}'):
+            with patch.object(life.work,'check_queue'),patch.object(life.work,'api',return_value={'message':{'content':bad}}):
+                with self.assertRaises(ValueError):life.choose_layout('local',{}, {},[{},{}])
 
     def test_updates_dont_change_jobs(self):
         with tempfile.TemporaryDirectory() as root:

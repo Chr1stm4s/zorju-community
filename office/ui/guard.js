@@ -31,10 +31,15 @@ export function inspector(item,clip){
   const end=measure(rig,t);
   let extra=0;
   function between(a,b){
-   if(b.t-a.t<=1e-8||!mechanism.split(a.frame,b.frame))return null;
+   const risk=mechanism.split(a.frame,b.frame);
+   if(!risk)return null;
    // Evaluate the real easing curves and solve the elbows again. Interpolating
    // the two rendered arm poses would miss curved paths and full revolutions.
    const mid=(a.t+b.t)*.5;
+   if(mid===a.t||mid===b.t||b.t-a.t<=1e-10||extra>=4096){
+    if(risk===true)return {part:-1,collision:'unresolved avatar clearance',at:mid,peak:1e-6};
+    return {...risk,at:mid,peak:1e-6}
+   }
    relax(rig);perform(rig,item,clip,mid);
    const probe=measure(rig,mid);extra++;
    if(probe.peak)return probe;

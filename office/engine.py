@@ -772,7 +772,7 @@ class Office:
         elif action=='motionResult':self.studio.receive(m)
         elif action in ('decorTick','decorPlace','decorToggle','objectUse'):self.habitat.dispatch(m)
         elif action in ('animateObject','makeObject','cancelObject','storeObject','dropObject','setDesk'):self.maker.dispatch(m)
-        elif action in ('layoutSave','skySave','weather','gallery','shareDesign'):self.life.dispatch(m)
+        elif action in ('layoutSuggest','layoutApply','layoutSave','skySave','weather','gallery','shareDesign'):self.life.dispatch(m)
         elif action=='styleSave':atelier.save(self,m)
         elif action=='inspire':self.stylist.start(m)
         elif action=='catalog':self.model_store.scan()

@@ -1,5 +1,5 @@
 import {openMaker,makerEvent,trialView} from './maker.js';
-import {initFloor,layoutSaved,editing} from './layout.js';
+import {initFloor,layoutSaved,editing,requestRepair,applyChoice} from './layout.js';
 import {rebuild,findSpace} from './room.js';
 import {initClimate,openClimate,climateState,weather,skySaved} from './climate.js';
 import {galleryEvent} from './workshop.js';
@@ -56,10 +56,11 @@ $('setup').onsubmit=e=>{
 $('dismiss').onclick=()=>$('preview').close();$('preview').onclose=()=>{if(!$('preview').open)$('content').replaceChildren()};
 window.onkeydown=e=>{if(e.ctrlKey&&e.key===','){e.preventDefault();prefs()}};
 $('getBrain').onclick=()=>openPicker('library',state.models,$('model').value,send,()=>{});
-function canDecorate(){
- return state?.people.length&&state.models.length&&!document.hidden&&!replaying()&&!editing()&&
+function canDecorate(offline=false){
+ return state?.people.length&&(offline||state.models.length)&&!document.hidden&&!replaying()&&!editing()&&
   !document.querySelector('dialog[open]')&&$('autoDecor').checked
 }
+setInterval(()=>{if(canDecorate(true)&&!state.decor?.busy)requestRepair()},4500);
 setInterval(()=>{if(canDecorate())send('decorTick')},45000);
 const trials=new Set();
 function receive(m){
@@ -104,6 +105,8 @@ function receive(m){
  }
  switch(m.event){
  case 'weather':weather(m);break;
+ case 'layoutChoice':applyChoice(m,canDecorate(true));break;
+ case 'layoutRepaired':$('line').textContent=m.text;break;
  case 'lifeSaved':if(m.op==='skySave')skySaved(m.ok);else layoutSaved(m.ok);break;
  case 'gallery':galleryEvent(m);break;
  case 'suggestion':suggestion(m);break;

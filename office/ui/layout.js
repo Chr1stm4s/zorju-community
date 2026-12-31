@@ -1,3 +1,4 @@
+import {space,conflict} from './room-space.js';
 import {seated} from './solids.js';
 import * as T from './three.module.js';
 const $=id=>document.getElementById(id);
@@ -5,14 +6,14 @@ const bounds={desk:[1.32,1.18,.1],sofa:[1.79,1.65,.85],plant:[.43,.43,0],souveni
 const titles={left:'ต้นไม้ซ้าย',right:'ต้นไม้ขวา',sofa:'โซฟาและโต๊ะกลาง',cat:'แมวนำโชค',globe:'ลูกโลก',cup:'ถ้วยรางวัล'};
 const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),0);
 const ring=new T.Mesh(new T.RingGeometry(.95,1,64),new T.MeshBasicMaterial({color:0xffe478,side:T.DoubleSide,depthTest:false,transparent:true,opacity:.92}));
-ring.rotation.x=-Math.PI/2;ring.renderOrder=9;
+ring.rotation.x=-Math.PI/2;ring.renderOrder=9;ring.userData.ignoreClearance=true;
 const items=new Map();
 let w,d,scene,camera,send,reset,current={},draft=null,chosen=null,drag=null,undo=[];
 const canvas=$('scene');
 export const editing=()=>!!draft;
 export const layoutKey=s=>JSON.stringify(s.floorPlan||{});
 export function startFloor(width,depth,parent,cam,plan){
- w=width;d=depth;scene=parent;camera=cam;items.clear();current=plan||{};
+ w=width;d=depth;scene=parent;camera=cam;items.clear();fixtures.length=0;current=plan||{};
  if(draft){drag=null;chosen=null;ring.removeFromParent()}
 }
 function orient(part,[x,z,turn]){
@@ -37,13 +38,20 @@ function overlap(a,b){
  }
  return true
 }
-export function fitsHere(id,size,spec){
+export function fitsHere(id,size,spec,item){
  const part=items.get(id);
  if(!part?.node.visible)return true;
- const replacement={...part,extent:clearance(size,spec)};
- return valid(replacement,part.position)
+ const replacement={...part,item,spec,extent:clearance(size,spec),radius:motionRadius(spec,size)};
+ if(valid(replacement,part.position))return true;
+ if(draft||!current[id]||!$('autoDecor')?.checked)return false;
+ // A different stroke may require a new spot. Try the replacement without
+ // touching the real piece. Once saved, the new scene is checked again.
+ replacement.node=new T.Group();
+ items.set(id,replacement);
+ try{return repairs(current).length>0}
+ finally{items.set(id,part)}
 }
-function valid(part,point){
+function fitsFloor(part,point){
  const a=footprint(part,point),[u,v]=a.axes;
  for(const i of [-1,1])for(const j of [-1,1]){
   const x=a.x+i*u[0]*u[2]+j*v[0]*v[2],z=a.z+i*u[1]*u[2]+j*v[1]*v[2];
@@ -59,19 +67,137 @@ function valid(part,point){
  }
  return true
 }
-export function finishFloor(){
+let reachable,needsRepair=false,rejected=null;
+// Fixtures are registered before batching removes their individual meshes.
+const fixtures=[];
+export function fixture(node){
+ fixtures.push(space({node,base:node.rotation.y},[node.position.x,node.position.z,0]))
+}
+function withinRoom(volume){
+ const {min,max}=volume.box;
+ for(const x of [min.x,max.x])for(const z of [min.z,max.z]){
+  if(!Number.isFinite(x+z)||Math.abs(x)>w-.02||z>d-.02||z< -d+.04+Math.abs(x)*2.92/w)return false;
+  if(z>d-2.8&&Math.abs(x)>w-(z-d+2.8)*w*.42/2.8)return false;
+ }
+ return !fixtures.some(b=>conflict(volume,b))
+}
+function valid(part,point,parked=false){
+ if(!fitsFloor(part,point))return false;
+ const volume=space(part,point,parked);
+ if(!withinRoom(volume))return false;
+ for(const other of items.values()){
+  if(other.id===part.id||!other.node.visible)continue;
+  if(conflict(volume,space(other,other.position,parked)))return false
+ }
+ return true
+}
+function placed(plan){
+ return [...items.values()].filter(p=>p.kind!=='souvenir'||plan[p.id])
+}
+function unsafe(plan){
+ return placed(plan).filter(p=>plan[p.id]&&(!p.node.visible||p.position.some((v,i)=>v!==plan[p.id][i])||!valid(p,p.position)))
+}
+export function finishFloor(canReach){
+ reachable=canReach;
  const plan=draft||current;
  for(const part of items.values()){
-  const p=plan[part.id];
-  if(part.kind==='souvenir')part.node.visible=false;
-  if(p)orient(part,p)
+  part.node.visible=part.kind!=='souvenir'||!!plan[part.id];
+  orient(part,plan[part.id]||part.origin)
+ }
+ const affected=unsafe(plan);
+ needsRepair=affected.length>0;
+ for(const part of affected)part.held=true;
+ // Keep the recipe and original coordinates available to the planner. Never
+ // display overlapping parked objects, or begin a visit to a held mechanism.
+ for(const part of affected){
+  if(!valid(part,part.position,true)){
+   if(part.kind==='souvenir')part.node.visible=false;
+   else orient(part,part.origin)
+  }
  }
  for(const part of items.values()){
-  if(!plan[part.id])continue;
-  if(valid(part,part.position))part.node.visible=true;
-  else orient(part,part.origin)
+  if(part.spec&&part.node.visible&&!valid(part,part.position))part.held=needsRepair=true
  }
  if(draft)list()
+}
+function accessible(){
+ const fronts=[...items.values()].filter(p=>p.spec&&p.node.visible)
+  .map(p=>approach(p,accessAngles(p.item,p.spec,p.node.rotation.y)[0]));
+ return reachable(fronts[0],fronts.slice(1))
+}
+// Try local rotations and short displacements first. Each alternative is a
+// complete plan, including the routes from the door to desks and stations.
+function repairs(plan){
+ const original=placed(plan).map(p=>[p,p.position,p.node.visible]);
+ const options=[];
+ function restoreScene(){
+  for(const [p,pos,visible] of original){orient(p,pos);p.node.visible=visible}
+ }
+ try{
+  for(let pass=0;pass<6&&options.length<3;pass++){
+   const next={...plan};
+   for(const [p] of original){
+    orient(p,plan[p.id]||p.origin);p.node.visible=true
+   }
+   const affected=unsafe(plan);
+   if(!affected.length)break;
+   if(pass%2)affected.reverse();
+   affected.sort((a,b)=>Number(!!b.spec)-Number(!!a.spec));
+   // Leave unrelated pieces untouched. As soon as a conflict is resolved
+   // the other participant can keep its original location.
+   const moving=[];
+   for(const p of affected){
+    if(valid(p,p.position))continue;
+    moving.push(p);p.node.visible=false
+   }
+   let ok=true;
+   for(const p of moving){
+    const [x,z,t]=plan[p.id];
+    let found=false;
+    for(let j=0;j<720&&!found;j++){
+     const r=.4*Math.sqrt(j),angle=j*2.4+pass*1.17;
+     const u=Math.round((x+r*Math.cos(angle))*10)/10,v=Math.round((z+r*Math.sin(angle))*10)/10;
+     for(const turn of [0,1,3,2]){
+      if(pass>=2&&!j)continue;
+      const point=[u,v,(t+turn)%4];
+      if(!valid(p,point))continue;
+      orient(p,point);p.node.visible=true;
+      if(accessible()){next[p.id]=point;found=true;break}
+      p.node.visible=false
+     }
+    }
+    if(!found){ok=false;break}
+   }
+   if(ok&&!unsafe(next).length&&accessible()&&!options.some(o=>JSON.stringify(o)===JSON.stringify(next)))options.push(next)
+  }
+ }finally{restoreScene()}
+ return options
+}
+let pending=null;
+export function requestRepair(){
+ if(!needsRepair||draft||pending)return;
+ const options=repairs(current);
+ if(!options.length){
+  needsRepair=false;
+  $('line').textContent='ยังเว้นระยะขยับได้ไม่พอ พักการใช้งานชิ้นที่เสี่ยงไว้ก่อน ลองเก็บของในเมนูจัดเฟอร์นิเจอร์';
+  return
+ }
+ pending={token:crypto.randomUUID(),options,plan:current};
+ send('layoutSuggest',{token:pending.token,before:current,options})
+}
+export function applyChoice(message,allowed){
+ if(!pending||pending.token!==message.token)return;
+ const {plan,options,token}=pending;pending=null;
+ const next=options[message.index];
+ if(!allowed||draft||current!==plan||!next)return;
+ // Revalidate with the current geometry, even if the model took a long time.
+ const old=placed(plan).map(p=>[p,p.position,p.node.visible]);
+ try{
+  for(const [p] of old){orient(p,next[p.id]||p.origin);p.node.visible=true}
+  if(!unsafe(next).length&&accessible())send('layoutApply',{token})
+ }finally{
+  for(const [p,pos,visible] of old){orient(p,pos);p.node.visible=visible}
+ }
 }
 export function blocked(x,z){
  for(const p of items.values()){
@@ -104,7 +230,7 @@ export function approach(p,angle=0){
  return {x:p.position[0]+s*offset,z:p.position[1]+c*offset,r:r+Math.PI}
 }
 export function stations(){
- return Array.from(items.values()).filter(p=>p.node.visible&&p.spec)
+ return Array.from(items.values()).filter(p=>p.node.visible&&p.spec&&!p.held)
 }
 export function motionRadius(spec,size){
  return spec.use==='motion'&&!seated(spec)?{x:Math.max(.16,size.x/2),z:Math.max(.16,size.z/2),offset:spec.motion?.review?.offset||0}:null
@@ -137,7 +263,7 @@ export function accessAngles(item,spec,rotation=0){
 }
 export function planSpot(spec,size,canReach,occupied,object){
  const facing=Array.from({length:4},(_,k)=>accessAngles(object,spec,k*Math.PI/2)[0]);
- const part={id:'proposal',base:0,node:new T.Group(),radius:motionRadius(spec,size),extent:clearance(size,spec)};
+ const part={id:'proposal',base:0,spec,item:object,node:new T.Group(),radius:motionRadius(spec,size),extent:clearance(size,spec)};
  const desk=Array.from(items.values()).find(p=>p.seat&&p.title==='โต๊ะ '+spec.designer);
  const target={window:[-w*.6,-d+4],lounge:items.get('sofa').position,desk:desk?.position,entry:[0,d-2]}[spec.zone]||[0,0];
  const candidates=[];
@@ -166,7 +292,7 @@ export function planSpot(spec,size,canReach,occupied,object){
 }
 function hint(text){$('floorHint').textContent=text}
 function select(part){
- chosen=part;ring.removeFromParent();
+ rejected=null;chosen=part;ring.removeFromParent();
  $('piece').value=part?.id||'';
  $('rotatePiece').disabled=!part;
  $('removePiece').disabled=part?.kind!=='souvenir';
@@ -194,7 +320,10 @@ function snapshot(){undo.push({...draft});if(undo.length>40)undo.shift();$('undo
 function move(x,z,t,remember=true){
  if(!chosen)return false;
  const next=[Math.round(x*10)/10,Math.round(z*10)/10,t];
- if(!valid(chosen,next)){hint('ตรงนี้วางไม่ได้ ลองขยับให้ห่างจากผนังและของชิ้นอื่น');return false}
+ if(!valid(chosen,next)){
+  rejected=next;hint('ตำแหน่งนี้อาจชน กดจัดให้พอดีเพื่อหาที่ว่างใกล้ ๆ');return false
+ }
+ rejected=null;
  if(remember)snapshot();
  orient(chosen,next);draft[chosen.id]=next;hint('วาง '+chosen.title+' แล้ว');return true
 }
@@ -229,15 +358,23 @@ export function layoutSaved(ok){
 export function initFloor(post,rebuild){
  send=post;reset=rebuild;
  $('arrange').onclick=()=>{
-  $('prefs').close();draft={...current};undo=[];
+  $('prefs').close();draft={...current};undo=[];pending=null;
   document.body.classList.add('arranging');$('floorTools').hidden=false;
-  hint('ลากโต๊ะ โซฟา หรือต้นไม้ไปวาง เลือกของสะสมเพิ่มได้');list()
+  hint(needsRepair?'พบระยะขยับทับกัน กดจัดให้พอดีเพื่อลองผังใหม่':'ลากโต๊ะ โซฟา หรือต้นไม้ไปวาง เลือกของสะสมเพิ่มได้');list()
  };
  $('customPiece').onchange=e=>{if(e.target.value)add(e.target.value)};
  $('piece').onchange=e=>select(items.get(e.target.value));
  $('cancelFloor').onclick=finish;
  $('saveFloor').onclick=()=>{
+  if(unsafe(draft).length){hint('ยังมีชิ้นที่ขยับแล้วอาจชนกัน ลองกดจัดให้พอดี');return}
   $('saveFloor').disabled=true;send('layoutSave',{data:draft})
+ };
+ $('repairFloor').onclick=()=>{
+  const target=chosen&&rejected?{...draft,[chosen.id]:rejected}:draft;
+  if(!unsafe(target).length){hint('ทุกชิ้นมีระยะขยับเพียงพอแล้ว');return}
+  const [next]=repairs(target);
+  if(!next){hint('ยังหาผังที่ปลอดภัยไม่ได้ ลองเก็บของบางชิ้นก่อน');return}
+  snapshot();restore(next);hint('จัดระยะขยับและตรวจทางเดินแล้ว กดย้อนกลับได้')
  };
  $('undoFloor').onclick=()=>{if(undo.length)restore(undo.pop())};
  $('defaultFloor').onclick=()=>{snapshot();restore({});hint('คืนผังเริ่มต้นแล้ว กดย้อนกลับได้')};

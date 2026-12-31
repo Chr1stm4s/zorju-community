@@ -1,4 +1,4 @@
-import {accessAngles,standOff,motionRadius,clearance,approach,stations,planSpot,startFloor,addPiece,finishFloor,blocked,couch,editing,layoutKey} from './layout.js';
+import {accessAngles,standOff,motionRadius,clearance,approach,stations,planSpot,fixture,startFloor,addPiece,finishFloor,blocked,couch,editing,layoutKey} from './layout.js';
 import {lightFrame,windowPane} from './climate.js';
 import {guardedPose} from './guard.js';
 import {duration,relax,resetJoint} from './motion.js';
@@ -58,7 +58,7 @@ function surface(w,h,draw,basic=false){
 function pic(p,m,x,y,z,w,h){const o=mesh(p,geo('p',()=>new T.PlaneGeometry()),m,x,y,z);o.scale.set(w,h,1);o.castShadow=false;return o}
 const shadow=surface(128,128,c=>{let g=c.createRadialGradient(64,64,2,64,64,64);g.addColorStop(0,'#33130099');g.addColorStop(1,'#381d0000');c.fillStyle=g;c.fillRect(0,0,128,128)},true);
 shadow.transparent=true;shadow.depthWrite=false;
-function shade(p,x,z,w,d,y=.013){let o=pic(p,shadow,x,y,z,w,d);o.rotation.x=-pi/2;return o}
+function shade(p,x,z,w,d,y=.013){let o=pic(p,shadow,x,y,z,w,d);o.rotation.x=-pi/2;o.userData.ignoreClearance=true;return o}
 function merge(p){
  p.updateWorldMatrix(true,true);
  const inverse=p.matrixWorld.clone().invert(), bins=new Map(),old=[];
@@ -215,6 +215,7 @@ function books(p,x,z,r){
  plant(g,-1.1,2.32,.02,.75);
  ball(g,0x66accc,.76,2.57,0,.296);cyl(g,brass,.76,2.36,0,.22,.09);
  for(let i=0;i<3;i++)box(g,hues[i],-1.07+i*1.07,1.82,0,.65,.39,.5,.05);
+ fixture(g)
 }
 function windowFrame(p,x){
  let g=group(p,x,2.4,.17);
@@ -491,13 +492,13 @@ function room(count,staff){
   }
  }
  }
- books(p,-w+1.65,-d+3.08,angle);
  startFloor(w,d,world,camera,latest.floorPlan);
+ books(p,-w+1.65,-d+3.08,angle);
  const lounge=group(world);sofa(lounge,0,0,0);merge(lounge);
  addPiece('sofa','sofa',lounge,5.08,-d+2.93,-angle);
  for(const side of [-1,1]){
   const pot=group(world);plant(pot,0,.03,0,side>0?1.39:1.14);merge(pot);
-  addPiece(side>0?'right':'left','plant',pot,side*(w-.74),-d+(side>0?3.77:4.28),0)
+  addPiece(side>0?'right':'left','plant',pot,side*(w-.74),-d+(side>0?3.77:4.55),0)
  }
  for(const id of ['cat','globe','cup'])collectible(id);
  for(const [id,spec] of Object.entries(latest.objects||{})){
@@ -518,14 +519,14 @@ function room(count,staff){
  box(bar,wood,0,.54,0,1.93,1.07,.81,.1);box(bar,honey,0,1.07,0,2.11,.122,.94,.053);
  box(bar,0x38665e,.35,1.49,0,.76,.73,.66,.115);
  box(bar,dark,.35,1.49,.31,.59,.42,.19,.023);cup(bar,.34,1.18,.45,cream);cup(bar,-.37,1.14,0);plant(bar,-.79,1.14,.07,.53);
- let coords=[[-2.05,-d+3.45,2.61],[-4.36,-d+7.56,.61],[3.72,-d+7.54,-.55],[-5.29,-d+5.1,1.08],[.9,-d+4.21,-2.74],[0,-d+8.12,.2]];
+ let coords=[[-2.5,-d+3.75,2.61],[-4.2,-d+7.83,.61],[3.72,-d+7.54,-.55],[-5.29,-d+5.1,1.08],[.8,-d+4.25,-2.74],[0,-d+8.12,.2]];
  for(let j=2;j<rows;j++)for(let k=-1;k<=1;k++)coords.push([k*4.01,-d+8.17+(j-1)*3.18,-.49*k]);
  coords.slice(0,count).forEach(([x,z,r],i)=>{
   const base=group(world),seat=desk(base,0,0,0,i,staff[i]);
   merge(base);seats.push(seat);
   addPiece('desk'+staff[i].id,'desk',base,x,z,r,seat,'โต๊ะ '+staff[i].name)
  });
- finishFloor();
+ fixture(bar);finishFloor(reachable);
  for(let j=0;j<=count;j++)rest.push({x:j===0?.56:j%2?4.78: -5.5,z:j===0?1.12:j%2?-d+3.52: -d+4.55,r:j%2?-.31:.61});
  merge(p);resize()
 }
@@ -592,11 +593,13 @@ function illuminate(item){
 export function findSpace(spec){
  const test=furnishing(spec),size=test.userData.size;
  test.traverse(o=>{o.geometry?.dispose();if(o.material?.userData.roomOnly)o.material.dispose()});
- const start={x:0,z:depth-.4};
- // One flood fill checks the proposed front, all work desks and other accessible furniture.
- function reachable(front,others){
-  if(!passable(front.x,front.z))return false;
-  const targets=[front,...seats,...others].map(p=>[p.x*4,p.z*4]);
+ return planSpot(spec,size,reachable,people.map(a=>a.node.position),test)
+}
+// One flood fill checks the proposed front, all work desks and other accessible furniture.
+function reachable(front,others){
+  const start={x:0,z:depth-.4};
+  if([front,...others].some(p=>p&&!passable(p.x,p.z)))return false;
+  const targets=[front,...seats,...others].filter(Boolean).map(p=>[p.x*4,p.z*4]);
   const queue=[[0,Math.round(start.z*4)]],seen=new Set();
   for(let i=0;i<queue.length;i++){
    const [x,z]=queue[i];
@@ -611,8 +614,6 @@ export function findSpace(spec){
    }
   }
   return false
- }
- return planSpot(spec,size,reachable,people.map(a=>a.node.position),test)
 }
 export function sampleMotion(spec,actor){
  const preview=new T.Group(),item=furnishing(spec);
@@ -778,7 +779,7 @@ export function sync(state){
  nameOffice(state.prefs.office||'');
  focus=state.focus;
  const choice=preview||state.roomStyle||roomPreset(0);
- const styles=JSON.stringify([choice,layoutKey(state),Object.entries(state.objects||{}).map(([id,item])=>[id,item.use,item.motion?.id]),state.deskArt,state.people.map(p=>[p.id,deskStyle(p,state.dressModes?.[p.id])])]);
+ const styles=JSON.stringify([choice,layoutKey(state),Object.entries(state.objects||{}).map(([id,item])=>[id,item.size,item.parts,item.use,item.motion]),state.deskArt,state.people.map(p=>[p.id,deskStyle(p,state.dressModes?.[p.id])])]);
  if(num!==all.length||styles!==decor){
    setTheme(choice);nameOffice(officeName,true);
    decor=styles;room(all.length,state.people);num=all.length;

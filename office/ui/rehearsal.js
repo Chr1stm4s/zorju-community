@@ -126,7 +126,7 @@ export async function rehearse(spec,actor,alive=()=>true){
   const stance=spec.stance||{angle:angles[0],offset:0,lean:0};
   position(stance);
   const data=await examine(rig,item,clip,trialTimes(clip),pose,alive);
-  if(spec.libraryId&&!fitsHere(spec.libraryId,size,spec)){
+  if(spec.libraryId&&!fitsHere(spec.libraryId,size,spec,item)){
    data.bad=true;data.collision='room clearance'
   }
   const best={...data,...stance};
