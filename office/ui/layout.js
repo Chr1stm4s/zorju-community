@@ -74,7 +74,11 @@ export function blocked(x,z){
   if(p.kind==='sofa'){
    const s=Math.sin(p.node.rotation.y),c=Math.cos(p.node.rotation.y),a=Math.abs(dx*c-dz*s),b=dx*s+dz*c;
    if((a<1.93&&b>-.94&&b<-.22)||(a<1.23&&b>1.22&&b<2.64))return true
-  }else if(dx*dx+dz*dz<((p.radius||Math.max(...p.extent))+.25)**2)return true
+  }else if(p.radius){
+   const c=Math.cos(p.node.rotation.y),s=Math.sin(p.node.rotation.y);
+   const u=(dx*c-dz*s)/(p.radius.x+.25),v=(dx*s+dz*c)/(p.radius.z+.25);
+   if(u*u+v*v<1)return true
+  }else if(dx*dx+dz*dz<(Math.max(...p.extent)+.25)**2)return true
  }
  return false
 }
@@ -90,16 +94,42 @@ export function clearance(size,spec){
 }
 export function approach(p,angle=0){
  const r=p.node.rotation.y+angle,s=Math.sin(r),c=Math.cos(r);
- const offset=p.radius?p.radius+.53:Math.max(...p.extent)+.43;
+ const offset=p.radius?standOff(p.radius,angle):Math.max(...p.extent)+.43;
  return {x:p.position[0]+s*offset,z:p.position[1]+c*offset,r:r+Math.PI}
 }
 export function stations(){
  return Array.from(items.values()).filter(p=>p.node.visible&&p.spec)
 }
 export function motionRadius(spec,size){
- return spec.use==='motion'&&!seated(spec)?Math.max(.23,size.x/2,size.z/2):0
+ return spec.use==='motion'&&!seated(spec)?{x:Math.max(.16,size.x/2),z:Math.max(.16,size.z/2)}:null
 }
-export function planSpot(spec,size,canReach,occupied){
+export function standOff(radius,angle){
+ return Math.hypot(radius.x*Math.sin(angle),radius.z*Math.cos(angle))+.33
+}
+// Score approach directions against every requested grip in object coordinates.
+export function accessAngles(item,spec,rotation=0){
+ if(seated(spec))return [0];
+ if(!item.surfaces)return rotation===0?[1.12,-1.12,0]:[0,.8,-.8];
+ const radius=motionRadius(spec,item.userData.size),targets=[];
+ for(const [j,key] of ['left','right'].entries()){
+  const ids=new Set(spec.motion.frames.map(f=>spec.motion.tracks?f[key][0]:spec.motion.part));
+  for(const id of ids){
+   const surface=item.surfaces[id];if(!surface)continue;
+   const c=surface.box.getCenter(new T.Vector3());
+   if(surface.node!==item)c.add(surface.node.userData.origin);
+   targets.push([c.x,c.z,j?.317:-.317])
+  }
+ }
+ const cost=angle=>{
+  const s=Math.sin(angle),c=Math.cos(angle),gap=standOff(radius,angle);
+  let score=.07*Math.cos(angle+rotation)**2+.025*Math.cos(angle+rotation);
+  for(const [x,z,side] of targets)score+=Math.hypot(gap-x*s-z*c,x*c-z*s+side);
+  return score
+ };
+ return Array.from({length:16},(_,i)=>i*Math.PI/8).sort((a,b)=>cost(a)-cost(b))
+}
+export function planSpot(spec,size,canReach,occupied,object){
+ const facing=Array.from({length:4},(_,k)=>accessAngles(object,spec,k*Math.PI/2)[0]);
  const part={id:'proposal',base:0,node:new T.Group(),radius:motionRadius(spec,size),extent:clearance(size,spec)};
  const desk=Array.from(items.values()).find(p=>p.seat&&p.title==='โต๊ะ '+spec.designer);
  const target={window:[-w*.6,-d+4],lounge:items.get('sofa').position,desk:desk?.position,entry:[0,d-2]}[spec.zone]||[0,0];
@@ -112,12 +142,12 @@ export function planSpot(spec,size,canReach,occupied){
    const turn=[0,1,3,2][k],point=[x,z,turn];
    if(!valid(part,point))continue;
    orient(part,point);
-   const front=approach(part,seated(spec)||turn?0:1.12);
+   const front=approach(part,facing[turn]);
    candidates.push({point,front,cost:r+.46*k+.17*Math.hypot(front.x,front.z)})
   }
   if(candidates.length>=90)break
  }
- const others=stations().map(p=>approach(p,seated(p.spec)||p.node.rotation.y?0:1.12));
+ const others=stations().map(p=>approach(p,accessAngles(p.item,p.spec,p.node.rotation.y)[0]));
  items.set(part.id,part);
  try{
   for(const {point,front} of candidates.sort((a,b)=>a.cost-b.cost)){

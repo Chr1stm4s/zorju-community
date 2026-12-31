@@ -131,12 +131,15 @@ class Maker:
         before=office.get('objects',{}).get(key)
         if not before or model not in office.available:raise ValueError()
         if self.active:raise work.Blocked('กำลังสร้างแบบอยู่')
+        direction=msg.get('direction','')
+        if not isinstance(direction,str) or len(direction)>220:raise ValueError()
         token=self.active=uuid.uuid4().hex
         office.emit('motionProgress',text='กำลังคิดท่าใหม่ให้ '+before['name'])
         def run():
             try:
                 old=before.get('motion',{}).get('action','')
-                clip=motion.compose(model,before['name'],before['parts'],'Invent a different interaction from '+old if old else '',
+                intent=direction.strip() or ('Invent a different interaction from '+old if old else '')
+                clip=motion.compose(model,before['name'],before['parts'],intent,
                                     lambda:self.active==token and not office.stop.is_set())
                 error=None
             except work.Blocked as e:error=str(e)

@@ -29,13 +29,14 @@
 #decorPrefs label{flex:none;display:flex;align-items:center;gap:8px;margin:0}
 #decorPrefs small{flex:1;min-width:180px;color:#416451}
 #decorPrefs input{width:18px;height:18px;margin:0}
-#motionPanel{display:flex;align-items:center;gap:9px;margin:10px 0 12px;border-radius:14px;padding:10px 12px;background:#e5edda}
+#motionPanel{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin:0 0 12px;border-radius:14px;padding:10px 12px;background:#e5edda}
 #motionPanel[hidden],#playMotion[hidden]{display:none}
 #motionInfo{flex:1;min-width:0;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
 #composeMotion,#playMotion{padding:6px 10px;font-size:13px;background:#246153;color:#fff6e0}
 .spinActions{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:6px}
 #playMotion{display:block;margin:0}
-#motionPanel{margin-top:0}
+#motionInfo{grid-column:1/-1}
+#maker #motionIdea{font-size:13px;padding:8px;margin:0}
 #maker .spinActions small{margin:0 auto}
 #usePanel{margin:6px 0}
 .label[data-use]:not(.talk){background:#164b42;color:#fff4cf;border:1px solid #ffd898}

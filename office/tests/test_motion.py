@@ -14,7 +14,51 @@ def idea():
                     dict(ms=800,left=[-i*7,5,0],right=[i*8,0,-4],body=[12,i,8],look=[10,0],
                          lift=2,spin=i*45,glow=i*15,hue=i*90) for i in range(4)])
 
+def score(length=15):
+    raw=idea()
+    root={k:raw[k] for k in ('action','description','cycles','support')}
+    root['frames']=[dict(ms=550,left=[0,1,3,i%30],right=[1,0,0,i%20],
+                         body=[8,0,4],look=[10,0]) for i in range(length)]
+    root['tracks']=[dict(part=j,pivot=[-100*j,0,0],keys=[
+        dict(ms=700,rotation=[0,30*i,10],shift=[0,j,0],glow=70,hue=180)
+        for i in range(2+j)]) for j in range(2)]
+    return root
+
 class Choreography(unittest.TestCase):
+    def test_independent_channels_and_variable_lengths(self):
+        for n in (1,2,12,23,150):
+            data=motion.validate(score(n),2)
+            self.assertEqual(len(data['frames']),n)
+            self.assertEqual(data['cycles'],2)
+            self.assertEqual([len(t['keys']) for t in data['tracks']],[2,3])
+            self.assertEqual(data['tracks'][1]['keys'][1],[700,0,30,10,0,1,0,70,180])
+        plan=score()
+        plan['tracks']=[]
+        self.assertEqual(motion.validate(plan,2)['tracks'],[])
+        self.assertNotIn('maxItems',motion.schema(2)['properties']['frames'])
+
+    def test_prefer_exposed_controls_over_hidden_parts(self):
+        cover=dict(PARTS[0],size=[60,2,60],center=[0,66,0])
+        handle=dict(PARTS[1],size=[18,8,18],center=[12,71,-18])
+        self.assertEqual(motion.candidates(PARTS+[cover,handle]),[3])
+        far=dict(handle,center=[-12,71,19])
+        near=dict(handle,center=[-12,71,-18])
+        self.assertEqual(motion.grip_pair(PARTS+[cover,handle,far,near],[3,4,5]),[5,3])
+
+    def test_invalid_binding_and_data_rejected(self):
+        for path,value in [
+            (('tracks',1,'part'),0),(('tracks',1,'part'),2),(('tracks',1,'keys'),[]),
+            (('frames',0,'left'),[-2,0,0,0]),(('frames',0,'right'),[2,1,1,0]),
+            (('tracks',0,'keys',0,'shift'),[float('inf'),0,0]),
+            (('tracks',0,'keys',0,'hue'),361),(('frames',0,'ms'),0),
+            (('tracks',1,'script'),'bad')]:
+            obj=score()
+            part=obj
+            for key in path[:-1]:part=part[key]
+            part[path[-1]]=value
+            with self.subTest(path=path),self.assertRaises(ValueError):
+                motion.validate(obj,2)
+
     def test_free_activity_and_bounded_duration(self):
         obj=idea()
         obj['frames']*=2
@@ -38,17 +82,17 @@ class Choreography(unittest.TestCase):
         obj['frames']=[obj['frames'][0]]*5
         with self.assertRaises(ValueError):motion.validate(obj,2)
 
-    def test_local_generation_retries_once_and_skips_support(self):
+    def test_local_generation_retries_once_and_accepts_dynamic_parts(self):
         self.assertEqual(motion.candidates(PARTS),[1])
         with patch.object(work,'models',return_value=['local']),patch.object(work,'check_queue') as guard,patch.object(work,'api') as api:
-            api.side_effect=[{'message':dict(content=json.dumps(dict(idea(),part=0)))},
-                             {'message':dict(content=json.dumps(idea()))}]
+            api.side_effect=[{'message':dict(content=json.dumps(dict(score(),script='invalid')))},
+                             {'message':dict(content=json.dumps(score()))}]
             result=motion.compose('local','วงแหวน',PARTS)
-            self.assertEqual(result['part'],1)
+            self.assertEqual([t['part'] for t in result['tracks']],[0,1])
             self.assertEqual(guard.call_count,2)
             endpoint,request=api.call_args.args
             self.assertEqual(endpoint,work.OLLAMA+'/api/chat')
-            self.assertEqual(request['format']['properties']['part']['enum'],[1])
+            self.assertEqual(request['format']['properties']['tracks']['items']['properties']['part']['enum'],[0,1])
             self.assertIn('วงแหวน',request['messages'][1]['content'])
             with self.assertRaises(work.Blocked):motion.compose('remote','a',PARTS)
             with self.assertRaises(work.Blocked):motion.compose('local','a',PARTS,current=lambda:False)
@@ -87,6 +131,11 @@ class Library(unittest.TestCase):
         item=self.o.get('objects')['art']
         self.assertEqual(item['motion'],self.clip)
         self.assertEqual(item['parts'],PARTS)
+
+    def test_owner_direction_is_used(self):
+        key=self.make()
+        self.o.dispatch(dict(op='animateObject',id=key,model='local',direction='หมุนสลับ'))
+        self.assertEqual(self.compose.call_args.args[3],'หมุนสลับ')
 
     def test_failed_regeneration_preserves_work(self):
         key=self.make()

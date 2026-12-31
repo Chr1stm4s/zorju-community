@@ -1,4 +1,4 @@
-import {motionRadius,clearance,approach,stations,planSpot,startFloor,addPiece,finishFloor,blocked,couch,editing,layoutKey} from './layout.js';
+import {accessAngles,standOff,motionRadius,clearance,approach,stations,planSpot,startFloor,addPiece,finishFloor,blocked,couch,editing,layoutKey} from './layout.js';
 import {lightFrame,windowPane} from './climate.js';
 import {duration,perform,relax,resetJoint} from './motion.js';
 import {seated,furnishing,sculpture} from './solids.js';
@@ -282,7 +282,7 @@ function person(p,i,look,name,preview=false,traits=null){
  ball(arm,shirt,0,-.151,0,.128,.199,.14);
  const elbow=group(arm,0,-.29,0);arm.userData.elbow=elbow;
  ball(elbow,skin,0,-.093,.032,.091,.18,.1);
- ball(elbow,skin,0,-.241,.026,.103,.119,.103);
+ arm.userData.palm=ball(elbow,skin,0,-.26,0,.11);
  let leg=group(body,.157*side,-.025,0);legs.push(leg);
  box(leg,0x304254,0,-.214,0,.26,.442,.26,.104);
  let knee=group(leg,0,-.408,0);
@@ -585,7 +585,7 @@ function illuminate(item){
 }
 export function findSpace(spec){
  const test=furnishing(spec),size=test.userData.size;
- test.traverse(o=>o.geometry?.dispose());
+ test.traverse(o=>{o.geometry?.dispose();if(o.material?.userData.roomOnly)o.material.dispose()});
  const start={x:0,z:depth-.4};
  // One flood fill checks the proposed front, all work desks and other accessible furniture.
  function reachable(front,others){
@@ -606,7 +606,7 @@ export function findSpace(spec){
   }
   return false
  }
- return planSpot(spec,size,reachable,people.map(a=>a.node.position))
+ return planSpot(spec,size,reachable,people.map(a=>a.node.position),test)
 }
 export function sampleMotion(spec,actor){
  const preview=new T.Group(),item=furnishing(spec);
@@ -614,9 +614,11 @@ export function sampleMotion(spec,actor){
  const signature=people.find(p=>p.name===actor?.name)?.signature;
  const rig=person(preview,avatar,look,'',true,signature?JSON.parse(signature):null);
  const sit=seated(spec),size=item.userData.size;
- const gap=sit?0:motionRadius(spec,size)+.53;
+ const angle=accessAngles(item,spec)[0];
+ const gap=sit?0:standOff(motionRadius(spec,size),angle);
  preview.add(item);
  item.position.x=-gap/2;rig.node.position.set(gap/2,0,0);
+ if(!sit)item.rotation.y=pi/2-angle;
  rig.node.rotation.y=sit?-.15:-pi/2;
  const width=Math.max(2.3,gap+size.x/2+.7);
  preview.scale.setScalar(Math.min(.937,3.05/width,2.51/size.y));
@@ -648,7 +650,7 @@ function outing(a,i,t,working){
   options.sort((p,q)=>Number(q.spec.designer===a.name)-Number(p.spec.designer===a.name));
   for(let n=0;n<options.length;n++){
    const part=options[((a.visits||0)+n)%options.length],use=part.spec.use;
-   const angles=seated(part.spec)?[0]:part.node.rotation.y===0?(use==='motion'?[1.96,-1.96,1.12,-1.12,0]:[1.12,-1.12,0]):[0,.8,-.8];
+   const angles=accessAngles(part.item,part.spec,part.node.rotation.y);
    let front,path;
    for(const angle of angles){
     front=approach(part,angle);

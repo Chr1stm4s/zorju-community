@@ -1,3 +1,4 @@
+import {duration} from './motion.js';
 import {showObject} from './solids.js';
 import {sampleMotion,sampleDesk} from './room.js';
 import {deskStyle} from './wardrobe.js';
@@ -28,6 +29,7 @@ function refresh(preferred){
  $('artModel').disabled=$('artisan').disabled=$('artMethod').disabled=busy;
  $('cancelMake').hidden=!busy;
  $('objectUse').disabled=$('deleteArt').disabled=busy;
+ $('motionIdea').disabled=busy;
  $('composeMotion').disabled=busy||!state.models.length;
  $('invent').textContent=busy?'กำลังสร้างแบบ…':'✦ สร้างตัวอย่าง 3D';
  $('deleteArt').textContent='ลบ';confirm=''
@@ -45,12 +47,15 @@ function render(){
  $('customMotion').textContent='✦ '+(art?.motion?.action||'ท่าที่ AI ออกแบบ');
  if(art)$('objectUse').value=art.use||'admire';
  $('motionPanel').hidden=desk||!item;
- $('composeMotion').hidden=!art;
+ $('motionIdea').hidden=$('composeMotion').hidden=!art;
+ if($('motionIdea').dataset.item!==selected()){
+  $('motionIdea').value='';$('motionIdea').dataset.item=selected()
+ }
  $('playMotion').hidden=desk||!active;
  $('playMotion').textContent=play?'ดูเฉพาะชิ้นงาน':'▶ ดูท่าทาง';
  const clip=item?.motion;
  $('motionInfo').textContent=clip?
-  clip.action+' · '+clip.frames.length+' จังหวะ × '+clip.cycles+' รอบ — '+clip.description:
+  clip.action+' · '+clip.frames.length+' จังหวะ · '+(clip.tracks?.length??1)+' ชิ้นส่วน · '+duration(clip).toFixed(1)+' วินาที — '+clip.description:
   item===preview?'เก็บเข้าคลังก่อนให้ AI ลองคิดท่าใหม่':'ให้สมองในเครื่องออกแบบท่าทางเฉพาะชิ้นนี้';
  $('composeMotion').textContent=clip?'✦ คิดท่าใหม่':'✦ ให้ AI คิดท่า';
  $('keepArt').hidden=selected()!=='draft';
@@ -127,7 +132,7 @@ $('playMotion').onclick=()=>{play=!play;render()};
 $('artSize').onchange=render;
 $('composeMotion').onclick=()=>{
  if(busy||!state.objects?.[selected()])return;
- busy=true;play=true;refresh();send('animateObject',{id:selected(),model:$('artModel').value})
+ busy=true;play=true;refresh();send('animateObject',{id:selected(),model:$('artModel').value,direction:$('motionIdea').value.trim()})
 };
 $('autoDecor').onchange=()=>send('decorToggle',{enabled:$('autoDecor').checked});
 $('objectUse').onchange=()=>send('objectUse',{id:selected(),use:$('objectUse').value});

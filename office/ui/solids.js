@@ -9,7 +9,7 @@ const primitives={
  cone:new T.ConeGeometry(.5,1,24),ring:new T.TorusGeometry(.407,.093,8,26)
 };
 const finish=new T.MeshStandardMaterial({vertexColors:true,roughness:.65});
-export function sculpture(parts,limit,part=-1){
+export function sculpture(parts,limit){
  const segments=parts.map(p=>{
   const original=primitives[p.shape];
   const g=original.index?original.toNonIndexed():original.clone();
@@ -19,8 +19,6 @@ export function sculpture(parts,limit,part=-1){
   for(let i=0;i<colors.length;i+=3)color.toArray(colors,i);
   g.setAttribute('color',new T.BufferAttribute(colors,3));return g
  });
- const span=segments[part]?.attributes.position.count;
- const start=span?segments.slice(0,part).reduce((n,g)=>n+g.attributes.position.count,0):0;
  const g=mergeGeometries(segments,false);
  segments.forEach(s=>s.dispose());
  g.center();g.computeBoundingBox();
@@ -32,33 +30,81 @@ export function sculpture(parts,limit,part=-1){
  const mesh=new T.Mesh(g,finish);
  mesh.castShadow=mesh.receiveShadow=true;
  mesh.userData.keep=true;mesh.userData.size=size;
- if(span){
-  // Split only the selected solid, keeping its exact position in the normalized mesh.
-  const moving=new T.BufferGeometry();
-  for(const [key,attr] of Object.entries(g.attributes)){
-   const a=attr.array,n=attr.itemSize,lo=start*n,hi=(start+span)*n;
-   moving.setAttribute(key,new T.BufferAttribute(a.slice(lo,hi),n));
-   const fixed=new Float32Array(a.length-(hi-lo));fixed.set(a.subarray(0,lo));fixed.set(a.subarray(hi),lo);
-   g.setAttribute(key,new T.BufferAttribute(fixed,n))
-  }
-  g.computeBoundingBox();g.computeBoundingSphere();
-  moving.computeBoundingBox();moving.userData.merged=true;
-  const joint=new T.Mesh(moving,finish.clone());
-  joint.material.userData.roomOnly=true;
-  joint.material.emissive.set(0xffba59);
-  joint.material.emissiveIntensity=0;
-  joint.castShadow=joint.receiveShadow=true;
-  moving.boundingBox.getCenter(joint.position);moving.center();
-  joint.userData.origin=joint.position.clone();
-  mesh.add(joint);mesh.joint=joint
- }
  return mesh
 }
+// Keep stationary geometry batched. Moving components each have an independent
+// pivot, and the contact solver uses the exact same triangles as the renderer.
 export const seated=spec=>spec.use==='sit'||(spec.use==='motion'&&spec.motion?.support==='seat');
+function articulated(spec,limit){
+ const root=new T.Group(),bounds=new T.Box3(),fixed=[];
+ const clip=spec.motion,tracks=clip.tracks||[{part:clip.part,pivot:[0,0,0]}];
+ const byId=new Map(tracks.map(track=>[track.part,track]));
+ root.surfaces=[];root.joints=new Map();root.userData.keep=true;
+ const segments=spec.parts.map(p=>{
+  const src=primitives[p.shape];
+  const g=src.index?src.toNonIndexed():src.clone();
+  g.scale(...p.size);g.rotateZ(p.tilt*Math.PI/180);g.translate(...p.center);
+  g.computeBoundingBox();bounds.union(g.boundingBox);
+  return g
+ });
+ const size=bounds.getSize(new T.Vector3()),center=bounds.getCenter(new T.Vector3());
+ const factor=limit/Math.max(size.x,size.y,size.z),scale=new T.Vector3().setScalar(factor);
+ const width={small:1,medium:1.28,large:1.7}[spec.size]||1.28;
+ if(seated(spec))scale.set(width*.9/size.x,.54/size.y,.9/size.z);
+ else if(clip.tracks){
+  // Fit tall controls to the rig's usable reach. Preserve the base footprint.
+  const touched=new Set(clip.frames.flatMap(f=>[f.left[0],f.right[0]]).filter(i=>i>=0));
+  const tops=Array.from(touched,id=>segments[id].boundingBox.max.y-bounds.min.y);
+  if(tops.length)scale.y=Math.min(scale.y,1.2/Math.max(...tops))
+ }
+ size.multiply(scale);root.userData.size=size;
+ function attach(g,paint){
+  const m=new T.Mesh(g,paint);m.castShadow=m.receiveShadow=true;
+  m.userData.keep=g.userData.merged=true;root.add(m);return m
+ }
+ segments.forEach((g,id)=>{
+  const part=spec.parts[id],track=byId.get(id);
+  g.translate(-center.x,-bounds.min.y,-center.z);g.scale(...scale.toArray());
+  g.computeBoundingBox();
+  const color=new T.Color(part.color),colors=new Float32Array(g.attributes.position.count*3);
+  for(let k=0;k<colors.length;k+=3)color.toArray(colors,k);
+  g.setAttribute('color',new T.BufferAttribute(colors,3));
+  let node=root;
+  if(track){
+   const pivot=g.boundingBox.getSize(new T.Vector3()).multiply(new T.Vector3(...track.pivot)).multiplyScalar(.005);
+   pivot.add(g.boundingBox.getCenter(new T.Vector3()));
+   g.translate(-pivot.x,-pivot.y,-pivot.z);
+   const material=finish.clone();material.userData.roomOnly=true;
+   material.emissive.set(0xffba59);material.emissiveIntensity=0;
+   node=attach(g,material);node.position.copy(pivot);node.userData.origin=pivot;
+   root.joints.set(id,node)
+  }else fixed.push(g);
+  root.surfaces.push({node,vertices:g.attributes.position,box:g.boundingBox.clone()})
+ });
+ if(fixed.length){
+  attach(mergeGeometries(fixed,false),finish);
+  fixed.forEach(g=>g.dispose())
+ }
+ if(seated(spec)){
+  const pad=sculpture([{shape:'round',color:spec.parts.at(-1).color,size:[width,.164,1],tilt:0,center:[0,0,0]}],width);
+  pad.position.y=.54;root.add(pad);size.set(width,.704,1);
+  pad.geometry.computeBoundingBox();
+  root.surfaces.push({node:pad,vertices:pad.geometry.attributes.position,box:pad.geometry.boundingBox.clone()})
+ }
+ return root
+}
 // Scale any generated stool base to the rig's hip height and add a usable padded top.
 export function furnishing(spec,preview=false){
+ if(spec.use==='motion'&&spec.motion){
+  const root=articulated(spec,{small:.82,medium:1.56,large:2.5}[spec.size]);
+  if(preview){
+   const size=root.userData.size,s=2.12/Math.max(size.x,size.y,size.z);
+   root.scale.setScalar(s);size.multiplyScalar(s)
+  }
+  return root
+ }
  const seat=seated(spec);
- const mesh=sculpture(spec.parts,seat?1.1:preview?2.12:{small:.82,medium:1.56,large:2.5}[spec.size],spec.use==='motion'&&!seat?spec.motion?.part:-1);
+ const mesh=sculpture(spec.parts,seat?1.1:preview?2.12:{small:.82,medium:1.56,large:2.5}[spec.size]);
  if(!seat)return mesh;
  const size=mesh.userData.size;
  const width={small:1,medium:1.28,large:1.7}[spec.size]||1.28;

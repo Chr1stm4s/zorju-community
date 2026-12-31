@@ -9,7 +9,7 @@ import engine,maker,motion
 auto='--auto' in sys.argv
 shots=base/'build'/('making' if '--local' in sys.argv else 'making-fixture')
 if auto:shots=base/'build'/('living' if '--local' in sys.argv else 'using-fixture')
-if '--local' in sys.argv:shots=base/'build'/('auto818' if auto else 'studio818')
+if '--local' in sys.argv:shots=base/'build'/('auto819' if auto else 'studio819')
 shots.mkdir(parents=True,exist_ok=True)
 def example_motion(model,name,parts,*args):
     frames=[dict(ms=950,left=[-i*9,3,0],right=[i*9,12,-3],body=[3*i,8,15],
@@ -95,6 +95,7 @@ with tempfile.TemporaryDirectory() as directory,sync_playwright() as api,context
             shot(action)
             print('interaction OK',action,flush=True)
         assert item['use']=='motion'
+        if '--local' in sys.argv:assert item['motion'].get('version')==2
         if '--local' in sys.argv:(shots/'item.json').write_text(json.dumps(item),encoding='utf8')
         print('clip',item['motion']['action'],item['motion']['support'],len(item['motion']['frames']),flush=True)
         visit(item['use'])
