@@ -8,9 +8,9 @@ using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 [assembly:AssemblyProduct("Zorju Community")]
-[assembly:AssemblyVersion("8.20.0.0")]
+[assembly:AssemblyVersion("8.20.1.0")]
 internal sealed class Setup:Form {
-    internal const string VersionText="8.20.0";
+    internal const string VersionText="8.20.1";
     [DllImport("user32.dll")]static extern bool ReleaseCapture();
     [DllImport("user32.dll")]static extern IntPtr SendMessage(IntPtr h,int m,int w,int l);
     [DllImport("user32.dll")]static extern bool SetProcessDPIAware();

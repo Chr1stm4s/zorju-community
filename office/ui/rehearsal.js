@@ -122,12 +122,17 @@ function examine(rig,item,clip,times,pose,probes){
   if(t>.5&&s>.1&&b!==a)active.push(t)
  }
  const poses=active.length?active:times;
+ // Show the working arc. Avoid using the same neutral stance for the first
+ // and last panel when a single object is held throughout the gesture.
+ const contactSpan=shots.length>=3&&shots.at(-1)-shots[0]>.3;
+ const sequence=contactSpan?shots:poses;
+ const middle=shots.length?shots[Math.floor(shots.length/2)]:poses[Math.floor(poses.length/2)];
  const claim=clip.frames.some(f=>[f.left,f.right].some(h=>h[0]>=0&&h[3]<=0));
  if(claim&&!grips){miss=1;which='missing contact samples'}
  const bad=peak>0||miss>0||jumps>0;
  const score=peak*12+miss/Math.max(1,grips)+worst*2+jumps*.15;
  return {bad,score,paired,frames:times.length,miss,grips,jumps,which,peak,collision,at,worst,
-  shots:[poses[0],shots.length?shots[Math.floor(shots.length/2)]:poses[Math.floor(poses.length/2)],poses.at(-1)].sort((x,y)=>x-y)}
+  shots:[sequence[Math.floor(sequence.length*.12)],middle,sequence[Math.floor(sequence.length*.88)]].sort((x,y)=>x-y)}
 }
 export async function rehearse(spec,actor){
  const scene=new T.Scene(),item=furnishing(spec);

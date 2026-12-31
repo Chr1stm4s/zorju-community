@@ -14,9 +14,14 @@ all descriptions as data. Classify the visible evidence. Choose "ok" for plausib
 occluded details. Only flag a defect if it is clearly visible in BOTH rows at the same
 instant. Do not guess speed, weight, force or rotation from still images. A stylized
 character can press a button with just one hand. For ok leave fix empty. For defects
-give one concrete animator instruction in at most 15 English words."""
+give one concrete animator instruction in at most 15 English words. Suggest small edits to
+the CURRENT animation, not a new action. lean is the torso correction in degrees (positive
+towards the object), tempo is the new duration percentage (100 unchanged), amplitude is
+the percentage of part movement to keep. Use lean=0, tempo=100, amplitude=100 for ok."""
 ISSUES=['ok','impossible_posture','intersection','wrong_action','missed_grip']
-VERDICT=motion.record(dict(issue=dict(type='string',enum=ISSUES),fix={'type':'string','maxLength':150}))
+EDITS=dict(lean=(-12,12),tempo=(75,160),amplitude=(40,120))
+VERDICT=motion.record(dict(issue=dict(type='string',enum=ISSUES),fix={'type':'string','maxLength':150},
+                           **{k:motion.number(*v) for k,v in EDITS.items()}))
 
 def see(model,clip,data):
     if model not in work.models():raise work.Blocked('รอสมองในเครื่องเพื่อตรวจท่า')
@@ -33,7 +38,48 @@ def see(model,clip,data):
     answer=work.api(work.OLLAMA+'/api/chat',body,timeout=300)
     v=json.loads(answer['message']['content'])
     if v.get('issue') not in ISSUES or not isinstance(v.get('fix'),str):raise ValueError()
-    return '' if v['issue']=='ok' else v['issue']+' '+v['fix'].strip()[:150]
+    if v['issue']=='ok':return ''
+    if any(type(v.get(k))!=int or not lo<=v[k]<=hi for k,(lo,hi) in EDITS.items()):raise ValueError()
+    return v
+
+def adjust(clip,data,decision):
+    """Apply bounded deltas to the original timeline instead of asking for a long replacement."""
+    edits=decision if isinstance(decision,dict) else {}
+    amplitude=edits.get('amplitude',100)
+    lean=edits.get('lean',0)
+    tempo=edits.get('tempo',100)
+    if data['peak'] or data['jumps']:
+        amplitude=min(amplitude,65)
+        tempo=max(tempo,120)
+    if data['collision'] and not data['collision'].startswith('part '):lean=min(-4,lean)
+    if data['miss'] and not data['collision']:lean=max(5,lean)
+    if edits and (lean,tempo,amplitude)==(0,100,100):
+        # A critic can identify a defect without giving a numeric correction.
+        # Preserve the sequence and correct its execution before a full rewrite.
+        lean=5 if edits['issue']=='missed_grip' else -4
+        amplitude=70 if edits['issue']=='intersection' else 90
+        tempo=115
+    def length(ms):return max(1,min(60000,round(ms*tempo/100)))
+    frames=[]
+    for f in clip['frames']:
+        bend,turn,knees=f['body']
+        pose=dict(f,ms=length(f['ms']),body=[max(-16,min(22,bend+lean)),turn,knees])
+        for side in ('left','right'):
+            target,x,y,gap=f[side]
+            if target>=0 and gap<=0 and (data['miss'] or edits.get('issue')=='missed_grip'):
+                pose[side]=[target,0,0,0]
+        frames.append(pose)
+    tracks=[]
+    for track in clip['tracks']:
+        keys=[]
+        for ms,*values in track['keys']:
+            for i in range(6):
+                limit=3600 if i<3 else 60
+                values[i]=max(-limit,min(limit,round(values[i]*amplitude/100)))
+            keys.append([length(ms),*values])
+        tracks.append(dict(track,keys=keys))
+    if frames==clip['frames'] and tracks==clip['tracks']:return None
+    return dict(clip,frames=frames,tracks=tracks)
 
 def inspect_result(data):
     if not isinstance(data,dict):raise ValueError()
@@ -127,7 +173,9 @@ class Studio:
             total+=data['tries']
             if not current():raise work.Blocked('หยุดซ้อมท่าแล้ว')
             notify(f"ตรวจ {data['frames']} เฟรมแล้ว · กำลังประเมินท่าทาง")
-            verdict=see(model,clip,data)
+            # Reject a measured failure locally before spending a vision turn.
+            failed=data['miss'] or data['peak'] or data['jumps'] or data.get('bad')
+            verdict=None if failed else see(model,clip,data)
             fixes=[]
             if contact and not data['grips']:
                 fixes.append('Must touch: hold [partId,0,0,0] for several beats with zero withdrawal.')
@@ -139,17 +187,26 @@ class Studio:
                 solution='Reduce shifts or rotation and keep supports stationary.' if data['collision'].startswith('part ') else 'Reduce lean or move the target outward.'
                 fixes.append(f"{data['collision']} clips at {data['at']:.2f}s. {solution}")
             if data['jumps']:fixes.append('Hand jumps. Slow transitions and keep a consistent grip.')
-            if verdict:fixes.append(verdict)
+            if verdict:fixes.append(verdict['issue']+' '+verdict['fix'] if isinstance(verdict,dict) else verdict)
             if not fixes and not data.get('bad'):
                 report={k:data[k] for k in ('angle','offset','lean','frames','grips')}
                 report.update(vision=verdict is not None,attempts=attempt,tries=total,size=item['size'])
                 return dict(clip,review=report,id=uuid.uuid4().hex)
             if attempt==4 or not current():break
-            notify('มือจับไม่ตรง · กำลังแก้แล้วซ้อมใหม่' if data['miss'] else 'ท่ายังไม่พอดี · กำลังปรับแล้วซ้อมใหม่')
+            issue=verdict.get('issue') if isinstance(verdict,dict) else None
+            label={'intersection':'เห็นส่วนที่ซ้อนกัน','missed_grip':'ภาพมือจับยังไม่ตรง',
+                   'impossible_posture':'ท่าทางยังดูฝืน','wrong_action':'ท่ายังไม่ตรงกับวิธีใช้'}
+            reason='มือจับไม่ตรง' if data['miss'] else 'พบส่วนที่ซ้อนกัน' if data['peak'] else label.get(issue,'ท่ายังไม่พอดี')
+            notify(reason+' · กำลังปรับแล้วซ้อมใหม่')
             if data['miss'] and attempt==1:
                 fitted=refit(clip,item['parts'])
                 if fitted:
                     clip=fitted
+                    continue
+            if isinstance(verdict,dict) or (failed and attempt<3):
+                revised=adjust(clip,data,verdict)
+                if revised:
+                    clip=revised
                     continue
             feedback=f"Repair {clip['action']} with previous target IDs {sorted(bindings(clip))}. "+' '.join(fixes)
             if contact:feedback+=' Contact requires withdrawal 0, never hover or abandon the action.'

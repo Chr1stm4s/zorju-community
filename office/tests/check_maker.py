@@ -140,7 +140,7 @@ with tempfile.TemporaryDirectory() as directory,sync_playwright() as api,context
             shot(action)
             print('interaction OK',action,flush=True)
         assert item['use']=='motion'
-        if '--verify' in sys.argv:assert item['motion']['review']['attempts']==2
+        if '--verify' in sys.argv:assert item['motion']['review']['attempts']>=2
         if '--local' in sys.argv:assert item['motion']['review']['frames']>0
         if '--local' in sys.argv:(shots/'item.json').write_text(json.dumps(item),encoding='utf8')
         print('clip',item['motion']['action'],item['motion']['support'],len(item['motion']['frames']),flush=True)

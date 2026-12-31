@@ -13,7 +13,7 @@ def data(**kw):
 
 def clip(ms=500,withdraw=0):
     return dict(action='จับวงแหวน',description='ยกวงแหวน',version=2,support='floor',tracks=[],
-                frames=[dict(left=[1,0,0,withdraw],right=[2,0,0,withdraw],ms=ms)])
+                frames=[dict(left=[1,0,0,withdraw],right=[2,0,0,withdraw],body=[3,0,0],ms=ms)])
 
 class Review(unittest.TestCase):
     def setUp(self):
@@ -50,16 +50,33 @@ class Review(unittest.TestCase):
 
     def test_retests_before_accepting_vision_and_geometry(self):
         self.render.side_effect=[data(miss=4,peak=.1,collision='head',jumps=1),data()]
-        self.see.side_effect=['avoid leaning','']
+        self.see.side_effect=['']
+        self.enterContext(patch.object(rehearsal,'adjust',return_value=None))
         result=self.review()
         self.assertEqual(result['review']['attempts'],2)
         self.assertEqual(result['review']['tries'],6)
         self.assertTrue(result['review']['vision'])
         self.assertEqual(result['frames'][0]['ms'],800)
         reason=self.rewrite.call_args.kwargs['feedback']
-        for detail in ['Missed','head','jumps','avoid leaning']:self.assertIn(detail,reason)
+        for detail in ['Missed','head','jumps']:self.assertIn(detail,reason)
         self.assertNotIn('review',self.item['motion'])
         self.assertNotIn('image',result['review'])
+
+    def test_vision_adjusts_existing_motion_without_rewriting(self):
+        self.item['motion']['tracks']=[dict(part=1,keys=[[500,90,0,0,0,10,0,70,60]])]
+        self.see.side_effect=[dict(issue='impossible_posture',fix='Lean back',tempo=120,amplitude=60,lean=-6),'']
+        result=self.review()
+        self.assertEqual(result['frames'][0]['body'],[-3,0,0])
+        self.assertEqual(result['tracks'][0]['keys'][0],[600,54,0,0,0,6,0,70,60])
+        self.assertEqual(self.item['motion']['tracks'][0]['keys'][0][1],90)
+        self.rewrite.assert_not_called()
+
+    def test_noop_vision_edit_still_corrected_and_retested(self):
+        self.see.side_effect=[dict(issue='missed_grip',fix='Reach further',tempo=100,amplitude=100,lean=0),'']
+        result=self.review()
+        self.assertEqual(result['frames'][0]['body'][0],8)
+        self.assertEqual(self.render.call_count,2)
+        self.rewrite.assert_not_called()
 
     def test_vision_alone_can_reject_a_pose(self):
         self.see.side_effect=['twisted posture','']
@@ -67,11 +84,13 @@ class Review(unittest.TestCase):
         self.assertEqual(result['review']['attempts'],2)
 
     def test_no_hover_instead_of_grasp(self):
+        self.enterContext(patch.object(rehearsal,'adjust',return_value=None))
         self.render.side_effect=[data(miss=1),data(grips=0,paired=0),data(paired=0),data()]
         self.rewrite.side_effect=[clip(600,10),clip(700),clip(900)]
         self.assertEqual(self.review()['review']['attempts'],4)
 
     def test_no_loop_and_no_silent_success(self):
+        self.enterContext(patch.object(rehearsal,'adjust',return_value=None))
         self.render.return_value=data(miss=2)
         with self.assertRaises(work.Blocked):self.review()
         self.assertEqual(self.render.call_count,2)
