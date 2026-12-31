@@ -858,6 +858,13 @@ export function sync(state){
 }
 export function speak(name,words){
  const a=people.find(x=>x.name===name)||people[0];if(!a)return;
+ // With a large group several replies can arrive in one render frame.
+ // Keep the latest bubble legible. Activity and names stay on each desk.
+ if(people.length>3)for(const b of people){
+  if(b===a||!b.until)continue;
+  b.until=0;
+  b.label.classList.remove('talk');b.label.textContent=b.name
+ }
  a.until=performance.now()/1000+5;
  a.label.textContent=words.slice(0,72);a.label.classList.add('talk')
 }

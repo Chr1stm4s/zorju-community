@@ -11,10 +11,28 @@ import traceback
 import work
 
 
-MAX_PARALLEL=10
+def preference(value):
+    if isinstance(value,int) and not isinstance(value,bool) and value>0:return value
+    if isinstance(value,str) and value.isascii() and value.isdigit() and len(value)<10 and int(value)>0:return int(value)
+    return 'auto'
+
+
+def estimate(spec):
+    """Concurrent actions share one inference service, not one model per actor.
+    Reserve OS/UI memory and leave more CPU time free for CPU-only inference.
+    """
+    threads=max(1,spec.get('threads') or 1)
+    ram=max(0,spec.get('ram') or 0)
+    video=max(0,spec.get('vram') or 0)
+    cpu=threads//2 if video>=4 else threads//4
+    memory=int((ram-4)//(2 if video>=4 else 3)) if ram else 1
+    return max(1,min(cpu,memory))
+
 
 def capacity(o):
-    return max(1,min(int(o.profile().get('parallel',3)),len(o.people()),MAX_PARALLEL))
+    choice=preference(o.profile().get('parallel'))
+    limit=o.roster.recommended if choice=='auto' else choice
+    return max(1,min(limit,len(o.people())))
 
 
 @dataclass
@@ -34,6 +52,9 @@ class Roster:
     """A lease covers one action, never a wait for another employee."""
     def __init__(self,o):
         self.o=o
+        import model_store
+        self.spec=model_store.machine()
+        self.recommended=estimate(self.spec)
         self.busy={}
         self.running={}
         self.generations={}
@@ -217,9 +238,16 @@ def gather(team,propose):
     def worker(name):
         try:propose(name)
         except Exception as e:errors.put(e)
-    actors=team.d['pool']
-    threads=[threading.Thread(target=worker,args=(n,),name='offer-'+str(team.j['id'])+'-'+str(i),daemon=True)
-             for i,n in enumerate(actors) if n not in team.d['bids']]
+    offers=queue.SimpleQueue()
+    for n in team.d['pool']:
+        if n not in team.d['bids']:offers.put(n)
+    def collect():
+        while errors.empty():
+            try:name=offers.get_nowait()
+            except queue.Empty:return
+            worker(name)
+    threads=[threading.Thread(target=collect,name='offer-'+str(team.j['id'])+'-'+str(i),daemon=True)
+             for i in range(min(capacity(team.o),offers.qsize()))]
     for th in threads:th.start()
     for th in threads:th.join()
     team.guard()

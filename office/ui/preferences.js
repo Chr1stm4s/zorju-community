@@ -61,7 +61,14 @@ function addSite(item,state,send){
 }
 export function loadPrefs(state,send){
  const p=state.prefs;
- $('parallel').value=String(p.parallel||3);
+ const {recommended, machine}=state.workload||{};
+ const select=$('parallel'),choice=p.parallel||'auto';
+ select.replaceChildren(new Option('อัตโนมัติตามสเปกเครื่อง'+(recommended?' · '+recommended+' คน':''),'auto'));
+ const max=Math.max(state.people.length,recommended||1);
+ for(let n=1;n<=max;n++)select.add(new Option(n+' คน',String(n)));
+ if(Number(choice)>max)select.add(new Option(choice+' คน',String(choice)));
+ select.value=String(choice);
+ $('parallelInfo').textContent=machine?'CPU '+machine.threads+' เธรด · RAM '+machine.ram+' GB · VRAM '+machine.vram+' GB — ทีมใหญ่กว่านี้แบ่งกันทำเป็นรอบได้':'';
  $('webRead').checked=p.web_read!==false;
  $('autoTools').checked=p.auto_tools!==false;
  $('windowsAuto').checked=p.windows_auto!==false;
@@ -120,7 +127,7 @@ export function collectPrefs(){
   for(const f of card.querySelectorAll('input,select'))if(!f.disabled)result[f.name]=f.type==='checkbox'?f.checked:f.value.trim();
   return result
  });
- return {desktop_input:$('desktopInput').checked,window_vision:$('windowVision').checked,desktop_control:$('desktopControl').checked,auto_tools:$('autoTools').checked,windows_auto:$('windowsAuto').checked,parallel:Number($('parallel').value),portable:$('portable').checked,
+ return {desktop_input:$('desktopInput').checked,window_vision:$('windowVision').checked,desktop_control:$('desktopControl').checked,auto_tools:$('autoTools').checked,windows_auto:$('windowsAuto').checked,parallel:$('parallel').value==='auto'?'auto':Number($('parallel').value),portable:$('portable').checked,
          windows:Object.entries(windows).filter(([id])=>$(id).checked).map(([,key])=>key),
          web_read:$('webRead').checked,sites}
 }

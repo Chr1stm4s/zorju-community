@@ -50,7 +50,7 @@ def check(browser,url,size):
             assert config['mic'] and config['office']=='ออฟฟิศตัวอย่าง'
             assert not config['windows'] and not config['portable'] and not config['install']
             assert config['desktop_control'] and config['window_vision'] and config['desktop_input']
-            assert config['parallel']==3 and config['web_read'] and config['auto_tools'] and config['windows_auto']
+            assert config['parallel']=='auto' and config['web_read'] and config['auto_tools'] and config['windows_auto']
             o.dispatch(config);flush()
             assert len(o.people())==1
             o.say('มิน รับพนักงานชื่อบอส ถนัดตรวจข้อมูล')

@@ -101,6 +101,7 @@ class Office:
         hints=' '.join(labels)[:220]
         if self.get('hints','')!=hints:self.set('hints',hints)
         self.emit('state',prefs=self.profile(),people=self.people(),
+            workload=dict(recommended=self.roster.recommended,activeLimit=crew.capacity(self),machine=self.roster.spec),
             decor=self.habitat.status(),objects={k:dict(v,use=habitat.action(v)) for k,v in self.get('objects',{}).items()},deskArt=self.get('deskArt',{}),
             floorPlan=self.get('floorPlan',{}),atmosphere=self.get('atmosphere',{}),dressModes=self.get('dressModes',{}),
             roomStyle=self.get('roomStyle'),wardrobe=self.get('wardrobe',{}),stylist=atelier.smallest(self.available),crew=self.roster.view(),tools=built,packages=self.rack.status(),free_tools=free,windows_apps=native,form=self.get('last_form'),jobs=[
@@ -146,7 +147,7 @@ class Office:
             self.db.execute('SAVEPOINT recruit')
             try:
                 if first:
-                    if not p:p=dict(owner='คุณ',intro='',mic=False,talk=True,roots='',install=False,parallel=3)
+                    if not p:p=dict(owner='คุณ',intro='',mic=False,talk=True,roots='',install=False,parallel='auto')
                     self.set('profile',dict(p,office=title,model=model,compute='local'))
                 self.sql('INSERT INTO people(name,skill,look,desk,model,avatar) VALUES(?,?,?,?,?,?)',
                          name,skill,str(m['look']),desk,model,str(m['avatar']))
@@ -188,8 +189,7 @@ class Office:
         p.update(office=str(m.get('office',self.profile().get('office','Zorju'))).strip()[:32] or 'Zorju',compute='local')
         p.update(install=m.get('install') is True,talk=bool(m.get('talk')),mic=bool(m.get('mic')),roots=str(m.get('roots',''))[:3000])
         if p['model'] not in self.available: p['model']=self.available[0] if self.available else ''
-        try:p['parallel']=min(crew.MAX_PARALLEL,max(1,int(m.get('parallel',self.profile().get('parallel',3)))))
-        except (TypeError,ValueError):p['parallel']=3
+        p['parallel']=crew.preference(m.get('parallel',self.profile().get('parallel')))
         p['auto_tools']=m.get('auto_tools',self.profile().get('auto_tools',True)) is True
         p['desktop_input']=m.get('desktop_input',self.profile().get('desktop_input',True)) is True
         p['window_vision']=m.get('window_vision',self.profile().get('window_vision',True)) is True
