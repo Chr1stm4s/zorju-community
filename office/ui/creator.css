@@ -1,0 +1,59 @@
+/* Let the room remain alive and legible alongside the creation menu. */
+[hidden]{display:none!important}
+#signature{position:fixed;right:25px;bottom:20px;color:#e1e9d9bd;font-size:12px;letter-spacing:.3px;pointer-events:none}
+#signature strong{font:bold 16px Georgia;color:#fbe5b6}
+.mark{font:700 22px Anuphan;max-width:46%}
+#brandName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.creating{--panel:clamp(365px,34vw,466px);--edge:clamp(20px,4vw,74px)}
+.creating #office{width:calc(100% - var(--panel) - var(--edge) - 12px);left:3px}
+.creating footer,.creating #clock,.creating #settings,.creating #status,.creating #busy{display:none}
+.creating #signature{left:var(--edge);bottom:4%;font-size:14px}
+.creating #signature strong{font-size:21px}
+.creating header{top:5%;left:var(--edge)}
+.creating .mark{font-size:clamp(22px,2vw,32px)}
+#welcome{inset:0 var(--edge) 0 auto;margin:auto 0;width:var(--panel);max-height:calc(100dvh - 40px);background:#fff8e8;padding:clamp(23px,2.65vw,38px);border:1px solid #fff4d2;box-shadow:0 7px 0 #c88b57,0 24px 65px #0524296b;color:#254641;border-radius:29px;scrollbar-width:thin}
+#welcome::backdrop{background:none;backdrop-filter:none}
+#welcome h1{margin:17px 0 3px;font-size:clamp(25px,2.23vw,34px);line-height:1.35;letter-spacing:-.5px}
+#welcome p{font-size:16px;line-height:1.55;color:#566a5d;margin:8px 0 22px}
+#welcome small{color:#71664f;font-size:14px}
+#welcome label{font-weight:650;margin:14px 0 5px}
+#welcome input{border:1.5px solid #d8c7a8;background:#fffdf7;border-radius:13px;padding:11px 13px;font-size:17px}
+#welcome input:focus{outline:2px solid #48947b;outline-offset:1px}
+.trail,.journey,.maker,.faces,#steps{display:flex;gap:10px;align-items:center}
+.trail{font-size:14px;color:#28684f;font-weight:700;min-height:24px}
+#steps{gap:5px;margin-left:auto}
+#steps i{height:7px;width:21px;border-radius:8px;background:#e2d5bd}
+#steps .passed{background:#5b9172}
+#steps .now{background:#ec8b44;width:32px}
+#welcome button{background:#ede3cf;color:#305449}
+#welcome #leaveCreator{padding:0 7px;color:#986c4b;background:transparent;font-size:22px}
+#welcome .journey{margin-top:25px}
+#welcome #forward{background:#20614e;color:#fffbed;flex:1;min-height:51px;font-size:17px;box-shadow:0 4px #144234}
+#welcome #previous{width:52px;height:51px;font-size:21px}
+#welcome button:active:not(:disabled){translate:0 2px}
+#welcome button:disabled{cursor:default;filter:none}
+.maker{margin:17px 0 12px;gap:16px;justify-content:space-between}
+.portrait{width:48%;background:radial-gradient(ellipse at 55% 20%,#f1f2c9,#bfd8af);border-radius:50% 50% 20px 20px;overflow:hidden}
+#portrait{display:block;width:100%;aspect-ratio:384/420}
+.palette{width:49%;font-size:14px;font-weight:600}
+.faces{margin:5px 0 14px;gap:2px;justify-content:space-between}
+.faces b{font-size:15px}
+#welcome .faces button{font:24px Georgia;width:31px;padding:1px 0 4px}
+#swatches{display:grid;grid-template-columns:repeat(4,1fr);gap:9px 4px;margin-top:10px}
+#welcome #swatches button{width:24px;height:24px;padding:0;border-radius:50%;background:var(--color);box-shadow:inset 0 -2px #0002}
+#swatches [aria-pressed=true]{outline:2px solid #215845;outline-offset:3px}
+#brains,#sources{display:grid;gap:10px}
+#brains{max-height:37vh;overflow-y:auto;scrollbar-width:thin;padding:3px}
+#welcome .choice{padding:14px 16px;text-align:left;display:grid;align-items:center;gap:4px 8px;grid-template-columns:minmax(0,1fr) auto;background:#fcf5e5;border:1.5px solid #d9cdb8;border-radius:15px}
+#welcome .choice[aria-pressed=true]{background:#e6f1df;border-color:#3d8b69;box-shadow:inset 0 0 0 1px #3d8b69}
+.choice strong{font-weight:700;font-size:16px;overflow-wrap:anywhere}
+.choice em{font-size:13px;font-style:normal;color:#236243}
+.choice span{grid-column:1/-1;font-size:14px;color:#5c685e;font-weight:400;line-height:1.5}
+#welcome .choice:disabled,#welcome .choice:disabled em{color:#86725a}
+#welcome #creationError{font-size:14px;color:#a33c23;margin:10px 0 0}
+#welcome #scanModels{font-size:14px;margin-top:10px;background:none;padding:3px 0;text-decoration:underline}
+#employees label{display:flex;align-items:center;gap:10px;overflow-wrap:anywhere}
+#employees select{width:60%;margin-left:auto}
+@media(max-height:655px){#welcome{padding:18px 23px}#welcome h1{margin-top:9px}#welcome .journey{margin-top:13px}.portrait{max-width:135px}#welcome label{margin-top:8px}#welcome input{padding:7px 12px}}
+@media(max-width:900px){#signature{right:12px;bottom:6px}footer{bottom:33px}}
+@media(max-width:690px){body.creating{--panel:min(94vw,440px);--edge:calc((100% - var(--panel))/2)}.creating #office{width:100%;height:38vh}.creating header{display:none}.creating #signature{bottom:8px}#welcome{top:auto;bottom:44px;max-height:62dvh;padding:20px}#welcome .journey{margin-top:14px}}

@@ -1,0 +1,122 @@
+import {creator} from './creator.js';
+import {sync,zoom,speak,board} from './room.js';
+import {drawTime,replaying,replay,stopReplay} from './activity.js';
+import {loadPrefs,collectPrefs} from './preferences.js';
+const $=s=>document.getElementById(s),native=window.chrome?.webview;
+const send=(op,data={})=>native?.postMessage(JSON.stringify({op,...data}));
+let state,first=true,configured=false;
+function clock(){$('clock').textContent=new Date().toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'})}
+clock();setInterval(clock,15000);
+function prefs(){
+ stopReplay();
+ if(!state||$('prefs').open||$('welcome').open)return;
+ const p=state.prefs;loadPrefs(state,send);
+ for(const id of ['owner','intro','roots'])$(id).value=p[id]||'';
+ $('officeName').value=p.office||'Zorju';
+ $('employees').replaceChildren();
+ for(const person of state.people){
+  const label=document.createElement('label'),select=document.createElement('select');
+  label.textContent=person.name;
+  select.dataset.id=person.id;
+  select.add(new Option('ใช้สมองเริ่มต้น',''));
+  for(const model of state.models)select.add(new Option(model,model));
+  if(person.model&&!state.models.includes(person.model))select.add(new Option(person.model+' (ไม่พบ)',person.model));
+  select.value=person.model||'';
+  label.append(select);$('employees').append(label)
+ }
+ $('model').replaceChildren(...(state.models.length?state.models:['']).map(x=>new Option(x||'ไม่พบ Ollama',x)));
+ if(p.model&&state.models.includes(p.model))$('model').value=p.model;
+ $('install').checked=!!p.install;
+ $('talk').checked=p.talk??true;$('mic').checked=p.mic??true;
+ $('registered').textContent=state.enrolled?'ลงทะเบียนเสียงแล้ว':'เสียงเจ้าของ';
+ $('paths').textContent=state.folder;
+ $('prefs').showModal()
+}
+function close(){send('enroll',{active:false});$('prefs').close()}
+$('hire').onclick=()=>{close();stopReplay();creator(state,send,true)};
+$('settings').onclick=()=>{send('refresh');prefs()};$('close').onclick=close;
+$('prefs').oncancel=()=>send('enroll',{active:false});
+$('enroll').onclick=()=>send('enroll',{active:true});
+$('folder').onclick=()=>send('folder');
+$('setup').onsubmit=e=>{
+ e.preventDefault();send('configure',{...collectPrefs(),office:$('officeName').value,compute:'local',owner:$('owner').value.trim()||'คุณ',brains:Object.fromEntries([...document.querySelectorAll('#employees select')].map(el=>[el.dataset.id,el.value])),intro:$('intro').value,roots:$('roots').value,install:$('install').checked,model:$('model').value,mic:$('mic').checked,talk:$('talk').checked});close()
+};
+$('dismiss').onclick=()=>$('preview').close();$('preview').onclose=()=>{if(!$('preview').open)$('content').replaceChildren()};
+window.onkeydown=e=>{if(e.ctrlKey&&e.key===','){e.preventDefault();prefs()}};
+function receive(m){
+ switch(m.event){
+ case 'state':
+ state=m;if(replaying())break;
+ sync(state);document.body.classList.add('ready');
+ const title=m.prefs.office||(m.people.length?'Zorju':'ออฟฟิศใหม่');
+ if(document.title!==title+' · Powered by Zorju'){document.title=title+' · Powered by Zorju';send('title',{title})}
+ $('brandName').textContent=title;
+ creator(m,send);
+ const live=m.crew||[];
+ $('busy').hidden=!live.length;
+ $('busy').textContent=live.length+' คนกำลังทำงาน · '+new Set(live.map(x=>x.job)).size+' งาน';
+ if(first||!$('line').textContent||!configured||!m.prefs.owner){
+ $('line').textContent=!m.prefs.owner?'ยินดีต้อนรับ · เริ่มด้วยการตั้งค่าออฟฟิศ':!state.enrolled?'ตั้งค่าเสียงเจ้าของเพื่อเริ่มสั่งงาน':!m.people.length?'ลองพูด “รับพนักงานชื่อมิน”':'ลองเรียก “'+m.people[0].name+'” แล้วบอกสิ่งที่อยากให้ทำ';
+ }
+ configured=!!m.prefs.owner;
+ if(!m.prefs.mic||!m.enrolled)$('listening').textContent=m.enrolled?'ปิดไมค์':'รอลงทะเบียนเสียง';
+ else if(!m.people.length)$('line').textContent='ลองพูด “รับพนักงานชื่อมิน”';
+ if(m.people.length&&!m.prefs.model&&!state.models.length)$('line').textContent='ติดตั้งโมเดลใน Ollama แล้วเลือกสมองในการตั้งค่า';
+ if(first&&m.prefs.owner&&m.jobs.some(j=>j.state==='waiting'))$('line').textContent='ทีมมีคำถามค้างอยู่ ลองพูดว่า “ทุกคน มีคำถามอะไร”';
+ first=false;break;
+ case 'recruited':
+ case 'recruitError':
+ creator(m,send);
+ if(m.event==='recruited'){
+  $('line').textContent=!state.models.length?'ติดตั้งโมเดลใน Ollama แล้วเลือกสมองในการตั้งค่า':!state.enrolled?'เปิดการตั้งค่าเพื่อลงทะเบียนเสียง แล้วเรียก '+m.name:'เรียก '+m.name+' แล้วบอกงานได้เลย';
+  speak(m.name,'สวัสดี เรียกฉันว่า '+m.name)
+ }
+ break;
+ case 'voice':
+ $('status').classList.toggle('on',['ready','decoding'].includes(m.mode));
+ $('listening').textContent=({enroll:'กำลังเรียนรู้เสียง',ready:'รอฟังเสียงเจ้าของ',decoding:'กำลังฟัง',off:'ปิดไมค์',error:'ตรวจไมโครโฟน'})[m.mode];
+ if(m.text){$('line').textContent=m.text;if($('prefs').open)$('enrollText').textContent=m.text}
+ break;
+ case 'enroll':$('enrollText').textContent=m.text;if(m.done){$('mic').checked=true;$('registered').textContent=m.text;configured=false}break;
+ case 'say':
+ if(replaying()&&!m.speak)break;
+ stopReplay();
+ speak(m.name,m.text);$('line').textContent=m.name+' · '+m.text.slice(0,112);
+ if(m.speak)send('speech',{text:m.text.slice(0,220)});
+ break;
+ case 'board':board(m);break;
+ case 'clearBoard':board(null);break;
+ case 'camera':zoom(m.near,m.name);break;
+ case 'settings':prefs();break;
+ case 'settingsError':
+ if(!$('prefs').open)$('prefs').showModal();
+ $('webSettings').open=true;$('settingsError').textContent=m.text;$('settingsError').hidden=false;
+ $('settingsError').scrollIntoView({block:'nearest'});break;
+ case 'dismiss':stopReplay();$('preview').close();break;
+ case 'replay':replay(m.data,()=>state);break;
+ case 'endReplay':stopReplay();break;
+ case 'preview':{
+ stopReplay();
+ let box=$('content');box.replaceChildren();$('caption').textContent=m.title;
+ if(m.kind==='text')box.textContent=m.body;
+ else if(m.kind==='time')drawTime(box,m.body);
+ else if(m.kind==='web'){
+   const frame=document.createElement('iframe');
+   frame.setAttribute('sandbox','');frame.title='ตัวอย่างเว็บไซต์';frame.referrerPolicy='no-referrer';
+   frame.srcdoc=m.body;box.append(frame)
+ }
+ else if(m.kind==='csv'){
+   const table=document.createElement('table');
+   JSON.parse(m.body).forEach((row,i)=>{
+     const tr=table.insertRow();
+     row.forEach(value=>{let td=document.createElement(i?'td':'th');td.textContent=value;tr.append(td)})
+   });box.append(table)
+ }
+ else{let el=document.createElement(m.kind==='image'?'img':'video');el.src='data:'+(m.kind==='image'?'image/png':'video/mp4')+';base64,'+m.body;el.controls=true;el.autoplay=!!m.play;box.append(el)}
+ if(!$('preview').open)$('preview').showModal();break
+ }
+ }
+}
+native?.addEventListener('message',e=>receive(e.data));
+sync({prefs:{},people:[],jobs:[]});
+send('hello');

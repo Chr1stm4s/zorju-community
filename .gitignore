@@ -1,0 +1,15 @@
+/office/build/
+/office/models/
+/office/bundled/*.whl
+/desktop/bin/
+/desktop/obj/
+/dist/
+*.exe
+*.dll
+*.db*
+*.log
+*.pyc
+__pycache__/
+.venv/
+.env*
+.vs/

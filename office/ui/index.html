@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; frame-src 'self' about:">
+<link rel="icon" href="data:,"><title>Zorju • ออฟฟิศของเรา</title><link rel="stylesheet" href="room.css"><link rel="stylesheet" href="creator.css"></head>
+<body><main id="office"><canvas id="scene"></canvas><div id="words"></div></main>
+<header><span class="mark"><svg viewBox="0 0 36 36"><path d="M17 32Q20 13 3 13Q2 26 17 26M18 22Q13 5 33 3Q33 21 18 22" fill="currentColor"/></svg><span id="brandName"></span></span><span id="clock"></span><span id="busy" hidden></span><div id="status"><i></i><span id="listening">กำลังเปิดออฟฟิศ</span></div><button id="settings" title="ตั้งค่า (Ctrl+,)" aria-label="ตั้งค่า"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.4"/><circle cx="15" cy="17" r="2.4"/></svg></button></header>
+<footer><div id="line" role="status">กำลังเตรียมห้องทำงาน…</div></footer>
+<div id="signature">Powered by <strong>Zorju</strong></div>
+<dialog id="welcome" aria-labelledby="chapter">
+<form id="founding">
+<div class="trail"><span id="stageNumber"></span><div id="steps" aria-hidden="true"><i></i><i></i><i></i><i></i></div><button type="button" id="leaveCreator" aria-label="ยกเลิก">×</button></div>
+<h1 id="chapter"></h1>
+<div data-page="0">
+<p>เริ่มจากห้องว่าง แล้วสร้างทีม AI ของคุณ</p>
+<label>ชื่อออฟฟิศ<input id="newOffice" maxlength="32" autocomplete="off" placeholder="เช่น บ้านใบไม้"></label>
+<small>ชื่อนี้จะอยู่บนป้ายในห้อง เปลี่ยนได้เสมอ</small>
+</div>
+<div data-page="1" hidden>
+<div class="maker"><div class="portrait"><canvas id="portrait" width="384" height="420"></canvas></div>
+<div class="palette"><span>ตัวละคร</span><div class="faces"><button type="button" id="prevFace" aria-label="ตัวละครก่อนหน้า">‹</button><b id="faceName"></b><button type="button" id="nextFace" aria-label="ตัวละครถัดไป">›</button></div>
+<span>สีเสื้อ</span><div id="swatches"></div></div></div>
+<label>ชื่อที่ใช้เรียกพนักงาน<input id="newName" maxlength="20" placeholder="ตั้งชื่อเล่น" autocomplete="off"></label>
+<label>ถนัดเรื่องอะไร <small>ไม่บังคับ</small><input id="newSkill" maxlength="120" placeholder="เช่น ทำกราฟิก เขียนเรื่องสั้น"></label>
+</div>
+<div data-page="2" hidden>
+<p id="brainCopy"></p><div id="brains"></div>
+<button type="button" id="scanModels">ค้นหาโมเดลอีกครั้ง</button>
+</div>
+<div data-page="3" hidden>
+<p id="powerCopy"></p>
+<div id="sources">
+<button type="button" class="choice" aria-pressed="true" id="local"><strong>เครื่องนี้</strong><em>ฟรี</em><span>ใช้ CPU หรือการ์ดจอของคุณ ข้อมูล AI ประมวลผลในเครื่อง</span></button>
+<button type="button" class="choice" disabled><strong>Zorju Subscription</strong><em>เร็ว ๆ นี้</em><span>ใช้พลังประมวลผลจาก Zorju สำหรับเครื่องที่ไม่แรง มีค่าใช้จ่ายเมื่อเลือกใช้บริการในอนาคต</span></button>
+</div>
+</div>
+<p id="creationError" role="alert" hidden></p>
+<div class="journey"><button type="button" id="previous" aria-label="ย้อนกลับ">←</button><button id="forward" type="submit"></button></div>
+</form></dialog>
+<dialog id="prefs"><form id="setup"><div class="top"><h2>ตั้งค่าออฟฟิศ</h2><button type="button" id="close" aria-label="ปิด">×</button></div>
+<p>ใช้งานฟรีในเครื่องนี้ · Zorju Subscription ยังไม่เปิดบริการ</p>
+<label>ชื่อออฟฟิศ<input id="officeName" maxlength="32" required></label>
+<div class="fields"><label>ให้ทีมเรียกคุณว่า<input id="owner" maxlength="26" placeholder="คุณ"></label><label>สมองเริ่มต้น<select id="model"></select></label></div>
+<label>เล่าเรื่องตัวคุณและสิ่งที่ชอบ<input id="intro" maxlength="320" placeholder="ชอบอ่านหนังสือ ชอบโทนอบอุ่น"></label>
+<section><b>พนักงานและสมอง</b><div id="employees"></div><button id="hire" type="button">＋ สร้างพนักงาน</button></section>
+<div class="checks"><label><input type="checkbox" id="talk"> พูดตอบด้วยเสียงในเครื่อง</label><label><input type="checkbox" id="mic"> เปิดไมค์แม้ย่อหน้าต่าง</label></div>
+<section><b id="registered">เสียงเจ้าของ</b><p id="enrollText">อ่าน 3 ประโยคในที่เงียบเพื่อเริ่มสั่งงาน เก็บลักษณะเสียงและข้อความไว้ในเครื่อง ระบบทดลองยังอาจจำเสียงผิดได้</p>
+<button type="button" id="enroll">ลงทะเบียนเสียง</button></section>
+<details id="teamSettings"><summary>แบ่งทีมและติดตั้งเครื่องมือ</summary>
+<label>พนักงานที่ทำงานพร้อมกันได้<select id="parallel"><option value="1">1 คน</option><option value="2">2 คน</option><option value="3">3 คน</option><option value="4">4 คน</option><option value="5">5 คน</option><option value="6">6 คน</option></select></label>
+<p>ขึ้นกับจำนวนพนักงานที่รับไว้ งานที่ใช้การ์ดจอจะเข้าคิวร่วม พูดต่อท้ายว่า “แล้วรวมงานทุกทีมเป็นชุดเดียว” เพื่อรับรายงานกับไฟล์ทั้งหมด</p>
+<section class="autoTools">
+<label><input type="checkbox" id="autoTools" checked> ให้ทีมหา ติดตั้ง และใช้โปรแกรมฟรีเอง</label>
+<p>ทีมจะหาของที่มีในเครื่องก่อน ถ้ายังขาดจะตรวจแหล่งดาวน์โหลดและสิทธิ์ใช้ฟรีผ่านอินเทอร์เน็ต</p>
+<label><input type="checkbox" id="windowsAuto" checked> ติดตั้งโปรแกรม ภาษา และไลบรารีฟรีในบัญชี Windows นี้ได้</label>
+<label><input type="checkbox" id="desktopControl" checked> ให้ทีมเปิดแอปและกดปุ่มในหน้าต่างที่ทีมเปิดเอง</label>
+<label><input type="checkbox" id="windowVision" checked> ให้ทีมมองภาพแอปและใช้เมาส์กับคีย์บอร์ดในหน้าต่างที่ระบุ</label>
+<label><input type="checkbox" id="desktopInput" checked> เมื่อสั่งให้มองทั้งจอ ให้ทีมดูทุกจอในเครื่องและใช้เมาส์กับคีย์บอร์ดจริงในแอปที่ระบุ ขยับเมาส์เพื่อหยุด</label>
+<p>ประมวลผลภาพในเครื่อง ไม่เก็บภาพหน้าต่าง หากใช้แอปที่เปิดอยู่ให้บอกชื่อและคงหน้าต่างไว้ด้านหน้า</p>
+<p>ลองสั่ง “มองทั้งจอ คำนวณ 125 คูณ 8 แล้วจดผลไว้” ทีมเลือกและสลับแอปเองได้ หรือระบุชื่อแอปตามเดิม</p>
+<p>พูด “มองทั้งจอ ใช้ภาพล้วน” แล้วบอกเป้าหมาย ทีมจะดูภาพ เลือกจุดคลิก และตรวจผลในแอปที่รองรับ ปิดหน้าต่างส่วนตัวก่อนเริ่ม ขยับเมาส์เพื่อหยุด</p>
+<p>ลองพูด “มองทั้งจอ สร้าง PowerPoint แนะนำบริษัท Zorju 6 สไลด์ เซฟเป็น PPTX และ PDF” หรือ “มองทั้งจอ เซฟเอกสารที่เปิดอยู่เป็น PDF” ใช้ได้กับหน้าต่างบันทึกมาตรฐานที่รองรับเท่านั้น</p>
+<p>ถ้าติดตั้ง Excel และ Word แล้ว ลองพูด “มองทั้งจอ ทำตารางใน Excel ใส่ชา 45 กาแฟ 60 รวมยอดด้วย SUM แล้วสรุปยอดใน Word” ทีมจะคลิก พิมพ์ และบันทึกเฉพาะไฟล์ใหม่ของงานนี้</p>
+<p>ทีมตรวจเว็บผู้พัฒนาและลายเซ็นก่อนลงโปรแกรม ปกติลงเฉพาะบัญชีนี้ ถ้าสั่ง “ลงทั้งเครื่อง” Windows อาจขอให้คุณยืนยันสิทธิ์ผู้ดูแล</p>
+</section>
+<p>ทีมเลือกภาษาตามงาน ทดสอบโปรแกรมในพื้นที่แยก และเก็บรุ่นที่ผ่านให้ทุกคนใช้ ลองพูดว่า “หาโปรแกรมฟรีแต่งภาพบน Windows ให้ดูก่อน” หรือ “สร้างเครื่องมือจัดรหัสสินค้าด้วยภาษา Ruby”</p>
+<div id="toolList"></div>
+<details class="systemTools"><summary>สิทธิ์เพิ่มเติมสำหรับโปรแกรมรุ่นเดิม</summary>
+<p>ส่วนนี้ใช้เมื่อต้องการติดตั้งโปรแกรมในบัญชี Windows ผ่าน WinGet พร้อมยอมรับเงื่อนไขของแหล่งดาวน์โหลดและแพ็กเกจนั้น ปิดไว้ได้เมื่อใช้คลังอัตโนมัติ</p>
+<label><input type="checkbox" id="portable"> ดาวน์โหลด jq ผ่าน WinGet เฉพาะในออฟฟิศ</label>
+<div class="choices">
+<label><input type="checkbox" id="install"> FFmpeg ตัดต่อสื่อ</label>
+<label><input type="checkbox" id="allowJq"> jq จัดข้อมูล</label>
+<label><input type="checkbox" id="pandoc"> Pandoc ทำเอกสาร</label>
+<label><input type="checkbox" id="rg"> ripgrep ค้นไฟล์</label>
+</div></details></details>
+<details id="webSettings"><summary>เว็บไซต์และสิทธิ์ส่งแบบฟอร์ม</summary>
+<label><input type="checkbox" id="webRead"> เปิดเว็บสาธารณะเมื่อสั่งงาน</label>
+<p>AI ประมวลผลในเครื่อง เว็บจะเห็นการเข้าชมและคำค้นของคุณ ใช้ชื่อเล่นแทนการสะกดลิงก์ เช่น “ใบชา ค้นหา pathlib ในเว็บไพทอน”</p>
+<div id="sites"></div><div class="checks"><button type="button" id="addSite">เพิ่มเว็บไซต์</button><button type="button" id="useForm" hidden>ใช้ฟอร์มที่เพิ่งดู</button></div>
+<p>การส่งต้องระบุคน หน้าเว็บ ปลายทาง ปุ่ม และข้อความยืนยันให้ครบ จากนั้นสั่งให้ส่งอย่างชัดเจน เช่น “ดูฟอร์ม” แล้วพูด “ส่งฟอร์มที่เพิ่งดู” ภายใน 15 นาที</p></details>
+<details><summary>ข้อมูล งานเดิม และทางลัดเสียง</summary><p>“มิน” · “สร้างพนักงานชื่อบอส ถนัดเขียนเว็บ” · “ทุกคน เขียนเรื่องสั้นเกี่ยวกับป่า” · “ขอดูแผน” · “ขอฟังทีม” · “ปิดเสียงทีม” · “ขอดูงาน” · “ขอดูชิ้นที่ 2” · “เล่นหนัง” · “ทักษะทีม” · “มีคำถามอะไร” · “ตอบว่า…” · “จัดโต๊ะให้มีหนังสือ” · “พักงาน” · “ทำต่อ” · “ดูใกล้ ๆ” · “กลับมาดูทั้งห้อง” · “หยุดฟัง”</p>
+<label>แฟ้มโปรเจกต์ที่อนุญาตให้อ่าน <small>TXT, MD, CSV, TSV, JSON, YAML และ HTML</small><textarea id="roots" rows="3" maxlength="3000" placeholder="ใส่ที่อยู่โฟลเดอร์งาน บรรทัดละหนึ่งแฟ้ม"></textarea></label>
+<p>ใช้เฉพาะสำเนาแฟ้มงานที่ต้องการแชร์ให้ทีมทั้งหมด หลีกเลี่ยงแฟ้มที่มีข้อมูลลับ ลองพูด “มิน สรุปจากไฟล์เมนูในโปรเจกต์ร้านกาแฟ”</p>
+<p id="paths"></p>
+<button type="button" id="folder">เปิดแฟ้มผลงาน</button> </details>
+<p id="settingsError" role="alert" hidden></p><div class="actions"><button type="submit">บันทึกและเข้าห้อง</button></div></form></dialog>
+<dialog id="preview"><div class="top"><h2 id="caption"></h2><button id="dismiss" aria-label="ปิด">×</button></div><div id="content"></div></dialog>
+<script type="module" src="app.js"></script></body></html>
