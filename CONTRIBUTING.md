@@ -5,6 +5,7 @@
 | ส่วน | ไฟล์เริ่มต้น |
 | --- | --- |
 | ฉากและตัวละคร 3D | `office/ui/room.js` |
+| แบบห้อง ตัวละคร และการจับคู่คำ | `office/ui/styles.js`, `office/atelier.py` |
 | สร้างออฟฟิศและพนักงาน | `office/ui/creator.js`, `office/ui/creator.css` |
 | แนะนำและดาวน์โหลดโมเดล | `office/model_store.py`, `office/ui/models.js` |
 | ตัวติดตั้ง Windows | `setup/Setup.cs`, `setup/Install.cs`, `setup/package.ps1` |

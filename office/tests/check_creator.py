@@ -5,7 +5,7 @@ from unittest.mock import Mock
 from playwright.sync_api import sync_playwright
 base=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(base))
-import engine,model_store
+import engine,model_store,atelier
 shots=base/'build'/'onboarding'
 shots.mkdir(parents=True,exist_ok=True)
 with tempfile.TemporaryDirectory() as directory,sync_playwright() as api:
@@ -33,7 +33,14 @@ with tempfile.TemporaryDirectory() as directory,sync_playwright() as api:
             assert m['approved']==(not office.available)
             emit('download',name=m['name'],label='กำลังดาวน์โหลด',percent=25)
         elif m['op']=='cancelDownload':emit('download',error='หยุดการดาวน์โหลดแล้ว')
-        elif m['op'] in ('recruit','configure','enroll'):office.dispatch(m)
+        elif m['op'] in ('recruit','configure','enroll','styleSave'):office.dispatch(m)
+        elif m['op']=='inspire':
+            if '--local-design' in sys.argv:
+                model=atelier.smallest(atelier.work.models())
+                recipe=atelier.suggest(model,m['kind'],m['brief'],m['recipe'])
+                print('Local AI',model,recipe)
+            else:recipe=dict(m['recipe'],hair=4,tint=5,accessory=4,outfit=2,look=3)
+            emit('suggestion',token=m['token'],recipe=recipe)
         while events:page.evaluate('e=>window.receive({data:e})',events.pop(0))
     page.expose_function('submitNative',command)
     page.goto('https://office.zorju.invalid/')
@@ -47,8 +54,14 @@ with tempfile.TemporaryDirectory() as directory,sync_playwright() as api:
     page.click('#forward')
     assert page.is_visible('#creationError')
     page.fill('#newOffice','บ้านใบไม้')
+    for i in range(1,7):
+        page.click(f'#themes button:nth-child({i})')
+        assert page.locator('#themes [aria-pressed=true]').count()==1
+    page.click('#themes button:nth-child(5)')
+    shot('midnight')
     page.click('#forward')
     page.fill('#newName','ใบชา')
+    for i in range(12):page.click('#nextFace')
     page.click('#nextFace')
     page.click('#swatches button:nth-child(3)')
     page.fill('#newSkill','วาดภาพ')
@@ -72,6 +85,8 @@ with tempfile.TemporaryDirectory() as directory,sync_playwright() as api:
     page.wait_for_selector('#welcome',state='hidden')
     assert office.profile()['office']=='บ้านใบไม้' and office.people()[0]['model']=='Local:9b'
     assert page.locator('.label').count()==1
+    assert office.get('roomStyle')['theme']==4
+    assert office.get('wardrobe')['1']['accessory']==2
     page.reload()
     page.wait_for_selector('.label')
     assert not page.is_visible('#welcome')
@@ -108,6 +123,39 @@ with tempfile.TemporaryDirectory() as directory,sync_playwright() as api:
     page.wait_for_timeout(250)
     assert office.profile()['model']=='qwen3.5:4b'
     assert [p['model'] for p in office.people()]==['Local:9b','Small:3b']
+    page.click('#settings')
+    page.click('#styleRoom')
+    page.click('#themes button:nth-child(2)')
+    shot('sakura')
+    page.keyboard.press('Escape')
+    assert office.get('roomStyle')['theme']==4
+    page.click('#styleRoom')
+    page.click('#themes button:nth-child(3)')
+    page.click('#mixRoom summary')
+    page.select_option('#part-floor','2')
+    page.click('#forward')
+    page.wait_for_selector('#prefs[open]')
+    assert office.get('roomStyle')==dict(theme=2,view=2,floor=2,decor=2)
+    page.locator('#employees button').first.click()
+    page.click('#mixPerson')
+    page.select_option('#part-skin','2')
+    page.click('#designAI summary')
+    page.fill('#brief','ผมสีชมพูมัดแกละสองข้าง ใส่หูฟัง เสื้อฮู้ดสีม่วง')
+    page.click('#imagine')
+    page.wait_for_function("document.getElementById('part-accessory').value==='4'",timeout=55000)
+    assert page.input_value('#part-hair')=='4'
+    assert page.input_value('#part-tint')=='5'
+    assert page.input_value('#part-skin')=='2'
+    page.click('#designAI summary')
+    shot('dress')
+    page.click('#forward')
+    page.wait_for_selector('#prefs[open]')
+    assert office.get('wardrobe')['1']['accessory']==4
+    assert office.people()[0]['look']=='3'
+    assert [p['model'] for p in office.people()]==['Local:9b','Small:3b']
+    page.reload()
+    page.wait_for_selector('.label')
+    shot('ocean')
     assert not errors,errors
     print('onboarding OK')
     browser.close()

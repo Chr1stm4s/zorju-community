@@ -11,16 +11,26 @@
 <div class="trail"><span id="stageNumber"></span><div id="steps" aria-hidden="true"><i></i><i></i><i></i><i></i></div><button type="button" id="leaveCreator" aria-label="ยกเลิก">×</button></div>
 <h1 id="chapter"></h1>
 <div data-page="0">
-<p>เริ่มจากห้องว่าง แล้วสร้างทีม AI ของคุณ</p>
-<label>ชื่อออฟฟิศ<input id="newOffice" maxlength="32" autocomplete="off" placeholder="เช่น บ้านใบไม้"></label>
-<small>ชื่อนี้จะอยู่บนป้ายในห้อง เปลี่ยนได้เสมอ</small>
+<p class="founderOnly">เริ่มจากห้องว่าง แล้วสร้างทีม AI ของคุณ</p>
+<label class="founderOnly">ชื่อออฟฟิศ<input id="newOffice" maxlength="32" autocomplete="off" placeholder="เช่น บ้านใบไม้"></label>
+<div class="designTitle"><b>บรรยากาศ</b><button type="button" id="shuffleRoom">⟳ สุ่มห้อง</button></div>
+<div id="themes"></div>
+<details class="mixer" id="mixRoom"><summary>ผสมวิว พื้น และของตกแต่ง</summary><div id="roomParts"></div></details>
 </div>
 <div data-page="1" hidden>
 <div class="maker"><div class="portrait"><canvas id="portrait" width="384" height="420"></canvas></div>
 <div class="palette"><span>ตัวละคร</span><div class="faces"><button type="button" id="prevFace" aria-label="ตัวละครก่อนหน้า">‹</button><b id="faceName"></b><button type="button" id="nextFace" aria-label="ตัวละครถัดไป">›</button></div>
 <span>สีเสื้อ</span><div id="swatches"></div></div></div>
-<label>ชื่อที่ใช้เรียกพนักงาน<input id="newName" maxlength="20" placeholder="ตั้งชื่อเล่น" autocomplete="off"></label>
-<label>ถนัดเรื่องอะไร <small>ไม่บังคับ</small><input id="newSkill" maxlength="120" placeholder="เช่น ทำกราฟิก เขียนเรื่องสั้น"></label>
+<div class="designTitle"><button type="button" id="shufflePerson">⟳ สุ่มตัวละคร</button><button type="button" id="mixPerson">แต่งทีละส่วน ＋</button></div>
+<div id="personParts" hidden></div>
+<label class="founderOnly">ชื่อที่ใช้เรียกพนักงาน<input id="newName" maxlength="20" placeholder="ตั้งชื่อเล่น" autocomplete="off"></label>
+<label class="founderOnly">ถนัดเรื่องอะไร <small>ไม่บังคับ</small><input id="newSkill" maxlength="120" placeholder="เช่น ทำกราฟิก เขียนเรื่องสั้น"></label>
+</div>
+<div id="studioTools">
+<details id="designAI" class="mixer"><summary id="designLabel">ให้ AI ในเครื่องช่วยออกแบบ</summary>
+<small id="stylist"></small><div id="briefRow"><input id="brief" maxlength="180" aria-label="สไตล์ที่อยากได้" autocomplete="off"><button type="button" id="imagine">ลองดู</button></div>
+<div role="status" id="designStatus"></div></details>
+<button type="button" id="undoStyle">↶ คืนแบบเดิม</button>
 </div>
 <div data-page="2" hidden>
 <div id="creatorPicker"></div>
@@ -45,6 +55,7 @@
 </div><button type="button" id="acceptBrain">ใช้เป็นสมองเริ่มต้น</button></dialog>
 <dialog id="prefs"><form id="setup"><div class="top"><h2>ตั้งค่าออฟฟิศ</h2><button type="button" id="close" aria-label="ปิด">×</button></div>
 <p>ใช้งานฟรีในเครื่องนี้ · Zorju Subscription ยังไม่เปิดบริการ</p>
+<button type="button" id="styleRoom">เปลี่ยนบรรยากาศออฟฟิศ</button>
 <label>ชื่อออฟฟิศ<input id="officeName" maxlength="32" required></label>
 <div class="fields"><label>ให้ทีมเรียกคุณว่า<input id="owner" maxlength="26" placeholder="คุณ"></label><label>สมองเริ่มต้น<select id="model"></select></label></div>
 <button id="getBrain" type="button">ดูรุ่นที่แนะนำและดาวน์โหลดสมอง</button>

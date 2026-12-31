@@ -1,5 +1,5 @@
 import {modelEvent,openPicker} from './models.js';
-import {creator} from './creator.js';
+import {creator,restyle,suggestion} from './creator.js';
 import {sync,zoom,speak,board} from './room.js';
 import {drawTime,replaying,replay,stopReplay} from './activity.js';
 import {loadPrefs,collectPrefs} from './preferences.js';
@@ -23,7 +23,9 @@ function prefs(){
   for(const model of state.models)select.add(new Option(model,model));
   if(person.model&&!state.models.includes(person.model))select.add(new Option(person.model+' (ไม่พบ)',person.model));
   select.value=person.model||'';
-  label.append(select);$('employees').append(label)
+  const edit=document.createElement('button');edit.type='button';edit.textContent='แต่งตัว';edit.setAttribute('aria-label','แต่งตัวให้ '+person.name);
+  edit.onclick=()=>restyle(state,send,person.id);
+  label.append(select,edit);$('employees').append(label)
  }
  $('model').replaceChildren(...(state.models.length?state.models:['']).map(x=>new Option(x||'ยังไม่ได้เลือก',x)));
  if(p.model&&state.models.includes(p.model))$('model').value=p.model;
@@ -34,6 +36,7 @@ function prefs(){
  $('prefs').showModal()
 }
 function close(){send('enroll',{active:false});$('prefs').close()}
+$('styleRoom').onclick=()=>restyle(state,send,null);
 $('hire').onclick=()=>{close();stopReplay();creator(state,send,true)};
 $('settings').onclick=()=>{send('refresh');prefs()};$('close').onclick=close;
 $('prefs').oncancel=()=>send('enroll',{active:false});
@@ -57,6 +60,8 @@ function receive(m){
   if($('library').open)modelEvent(m)
  }
  switch(m.event){
+ case 'suggestion':suggestion(m);break;
+ case 'styled':case 'styleError':creator(m,send);break;
  case 'state':
  state=m;if(replaying())break;
  sync(state);document.body.classList.add('ready');

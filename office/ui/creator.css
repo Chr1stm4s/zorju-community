@@ -91,3 +91,33 @@ body.creating{--panel:clamp(365px,34vw,466px);--edge:clamp(20px,4vw,74px)}
 @media(max-height:655px){#welcome{padding:18px 23px}#welcome h1{margin-top:9px}#welcome .journey{margin-top:13px}.portrait{max-width:135px}#welcome label{margin-top:8px}#welcome input{padding:7px 12px}}
 @media(max-width:900px){#signature{right:12px;bottom:6px}footer{bottom:33px}}
 @media(max-width:690px){body.creating{--panel:min(94vw,440px);--edge:calc((100% - var(--panel))/2)}.creating #office{width:100%;height:38vh}.creating header{display:none}.creating #signature{bottom:8px}#welcome{top:auto;bottom:44px;max-height:62dvh;padding:20px}#welcome .journey{margin-top:14px}}
+
+#welcome.editing .founderOnly,#welcome.editing #steps{display:none}
+#welcome.editing #leaveCreator{margin-left:auto}
+#welcome.editing .portrait{width:52%}
+#welcome:has([data-page="0"]:not([hidden])) h1{margin:8px 0 0}
+#welcome .founderOnly:is(p){margin:4px 0 8px}
+.designTitle{margin:12px 0 8px;display:flex;align-items:center;justify-content:space-between;gap:4px}
+#welcome .designTitle button,#welcome #undoStyle{background:#e7eddb;color:#215d4d;font-size:14px;padding:5px 10px}
+#themes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#welcome #themes button{display:grid;gap:4px;font-size:14px;padding:3px 3px 5px;background:#fffdf5;border:1px solid #dbcab1;transition:transform .15s;position:relative}
+#welcome #themes button:hover{transform:translateY(-2px)}
+#welcome #themes button[aria-pressed=true]{box-shadow:0 0 0 2px #338268;border-color:#e1f5e6;color:#175444;background:#e1f5e6}
+#themes [aria-pressed=true]:after{content:"✓";position:absolute;top:5px;right:6px;background:#195842;color:white;width:21px;height:21px;border-radius:50%;font:600 14px/21px Anuphan}
+#themes canvas{width:100%;height:clamp(34px,5.6vh,58px);border-radius:9px}
+.mixer summary{color:#335f51;font-weight:650;font-size:15px;margin:10px 0 4px}
+#personParts,#roomParts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 10px}
+#welcome :is(#personParts,#roomParts) label{margin:0;font-size:13px}
+#welcome select{font-size:14px;padding:5px 8px;border-radius:12px}
+#briefRow{display:flex;gap:8px;align-items:center;margin-top:6px}
+#welcome #brief{min-width:0;padding:7px 10px;font-size:14px;margin:0}
+#welcome #imagine{white-space:nowrap;background:#29654f;color:white;padding:8px 12px}
+#welcome #imagine:disabled{opacity:.55}
+#designStatus{font-size:13px;color:#674525}
+#welcome #undoStyle{margin-top:8px;background:none;color:#77634e;padding:0;font-size:13px}
+#welcome:has(#studioTools:not([hidden])) .journey{margin-top:12px}
+#welcome #chapter{overflow-wrap:anywhere}
+#styleRoom,#employees button{background:#e4ecd7;color:#205441;font-size:14px;white-space:nowrap}
+#employees select{flex:1;min-width:95px}
+#employees label{flex-wrap:wrap}
+@media(max-height:730px){#welcome{padding:17px 23px}#welcome .maker{margin:4px 0}#welcome .designTitle{margin:7px 0}#welcome label{margin-top:6px}#welcome .portrait{max-width:137px}#welcome h1{font-size:24px;margin:5px 0}}
