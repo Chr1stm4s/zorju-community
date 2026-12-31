@@ -20,6 +20,7 @@ class Review(unittest.TestCase):
         self.o=Mock()
         self.s=rehearsal.Studio(self.o)
         self.notify=Mock()
+        self.decide=self.enterContext(patch.object(rehearsal,'decide',return_value=dict(action='rewrite',lean=0)))
         self.enterContext(patch('motion.grip_pair',return_value=[]))
         self.item=dict(motion=clip(),name='วงแหวน',parts=[dict(center=[0,i*25,0],size=[10,20,10]) for i in range(3)],size='medium')
         self.render=self.enterContext(patch.object(self.s,'render',return_value=data()))
@@ -41,6 +42,7 @@ class Review(unittest.TestCase):
         self.assertEqual(obj['frames'][0]['right'][1],13)
 
     def test_retest_after_local_refit(self):
+        self.decide.return_value=dict(action='refit',lean=0)
         self.render.side_effect=[data(miss=12),data()]
         with patch('motion.grip_pair',return_value=[2,1]):
             result=self.review()
@@ -63,6 +65,7 @@ class Review(unittest.TestCase):
         self.assertNotIn('image',result['review'])
 
     def test_vision_adjusts_existing_motion_without_rewriting(self):
+        self.decide.return_value=dict(action='adjust',lean=0)
         self.item['motion']['tracks']=[dict(part=1,keys=[[500,90,0,0,0,10,0,70,60]])]
         self.see.side_effect=[dict(issue='impossible_posture',fix='Lean back',tempo=120,amplitude=60,lean=-6),'']
         result=self.review()
@@ -72,6 +75,7 @@ class Review(unittest.TestCase):
         self.rewrite.assert_not_called()
 
     def test_noop_vision_edit_still_corrected_and_retested(self):
+        self.decide.return_value=dict(action='adjust',lean=0)
         self.see.side_effect=[dict(issue='missed_grip',fix='Reach further',tempo=100,amplitude=100,lean=0),'']
         result=self.review()
         self.assertEqual(result['frames'][0]['body'][0],8)
@@ -95,11 +99,57 @@ class Review(unittest.TestCase):
         with self.assertRaises(work.Blocked):self.review()
         self.assertEqual(self.render.call_count,2)
 
-    def test_bad_trials_are_bounded(self):
-        self.rewrite.side_effect=[clip(510+i) for i in range(5)]
-        self.see.return_value='bad pose'
+    def test_learner_can_continue_beyond_four_rounds_and_twelve_stances(self):
+        self.render.side_effect=[data(miss=1,angle=i*.1,tries=1) for i in range(17)]+[data(tries=1)]
+        self.decide.return_value=dict(action='stance',turn=6,distance=0,lean=0)
+        result=self.review()
+        self.assertEqual(result['review']['attempts'],18)
+        self.assertEqual(result['review']['checked'],18*55)
+        self.assertEqual(self.decide.call_count,17)
+
+    def test_stop_when_model_has_no_new_approach(self):
+        self.render.return_value=data(miss=1)
+        self.decide.return_value=dict(action='stop')
         with self.assertRaises(work.Blocked):self.review()
-        self.assertEqual(self.render.call_count,4)
+        self.assertEqual(self.render.call_count,1)
+
+    def test_no_progress_despite_novel_timing(self):
+        self.render.return_value=data(jumps=1)
+        self.decide.return_value=dict(action='adjust',lean=0)
+        with self.assertRaises(work.Blocked):self.review()
+        self.assertEqual(self.render.call_count,2)
+
+    def test_unlimited_frame_count_and_invalid_shape_edits(self):
+        self.assertEqual(rehearsal.inspect_result(data(frames=95000))['frames'],95000)
+        bad=dict(action='reshape',part=1,scale=[50,40,40],move=[0,0,0],tilt=0,distance=0,lean=0,turn=0)
+        for edit in [dict(part=4),dict(move=[float('nan'),0,0]),dict(action='script'),dict(scale=[20,0,60])]:
+            with self.assertRaises(ValueError):
+                rehearsal.motion.check(dict(bad,**edit),rehearsal.plan_schema(2))
+
+    def test_geometry_retry_and_rollback(self):
+        parts=[dict(center=[0,10,0],size=[30,20,20],color='#abcd00',shape='box',tilt=0),
+               dict(center=[0,30,0],size=[30,20,20],color='#abcdee',shape='round',tilt=0)]
+        self.item['parts']=parts
+        self.item['motion']['frames'][0]['right'][0]=1
+        edit=dict(action='reshape',part=1,scale=[100,50,100],move=[0,0,0],tilt=0,lean=0)
+        self.decide.side_effect=[dict(action='adjust',lean=1),edit,dict(action='stop')]
+        self.render.return_value=data(collision='wrist',peak=.04,part=1)
+        with self.assertRaises(work.Blocked):self.review()
+        self.assertIs(self.item['parts'],parts)
+        self.decide.side_effect=[edit]
+        self.render.side_effect=[data(collision='wrist',peak=.04,part=1),data()]
+        result=self.review()
+        self.assertEqual(result['review']['reshaped'],[1])
+        self.assertEqual(self.render.call_args.args[0]['stance'],dict(angle=0,offset=.08,lean=-6))
+        self.assertEqual(self.item['parts'][1]['size'],[30,10,20])
+        self.assertEqual(self.item['parts'][1]['center'][1],25)
+        self.assertEqual(parts[1]['center'][1],30)
+
+    def test_invalidated_while_deciding(self):
+        self.render.return_value=data(miss=2)
+        self.decide.return_value=dict(action='rewrite',lean=0)
+        with self.assertRaises(work.Blocked):self.review(iter([True,True,True,False]).__next__)
+        self.rewrite.assert_not_called()
 
     def test_cancel_during_render(self):
         with self.assertRaises(work.Blocked):self.review(iter([True,False]).__next__)

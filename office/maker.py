@@ -87,6 +87,7 @@ class Maker:
             return self.active==token and not self.office.stop.is_set()
         def progress(text):
             if current():self.office.emit('motionProgress',text=text)
+        if not actor:actor=next(iter(self.office.people()),None)
         return self.office.studio.review(model,item,actor,intent,current,progress)
 
     def resize(self,msg):
@@ -96,8 +97,8 @@ class Maker:
         self.office.emit('motionProgress',text='กำลังลองใช้กับขนาดใหม่')
         def run():
             try:
-                clip=self.rehearse(token,draft['model'],dict(motion=draft['motion'],parts=draft['parts'],size=size,name=msg['name']),
-                                    draft['actor'],draft['brief'])
+                item=dict(motion=draft['motion'],parts=draft['parts'],size=size,name=msg['name'])
+                clip=self.rehearse(token,draft['model'],item,draft['actor'],draft['brief'])
                 error=None
             except Exception:error='ยังซ้อมกับขนาดนี้ไม่ผ่าน ลองเลือกขนาดเดิม'
             with self.office.lock:
@@ -105,7 +106,7 @@ class Maker:
                 self.active=None
                 if error or self.draft is not draft:
                     return self.office.emit('makerError',op='storeObject',text=error or 'แบบเปลี่ยนแล้ว')
-                draft['motion']=clip
+                draft.update(motion=clip,parts=item['parts'])
                 self.dispatch(msg)
         threading.Thread(target=run,daemon=True).start()
 
@@ -142,6 +143,7 @@ class Maker:
                     clip=motion.compose(model,brief,parts,context,lambda:self.active==token and not office.stop.is_set())
                     item=dict(parts=parts,motion=clip,name=brief,size=size)
                     result['motion']=self.rehearse(token,model,item,actor,context or brief)
+                    result['parts']=item['parts']
                 except work.Blocked as e:
                     result['warning']=str(e)
                 except Exception:
@@ -178,7 +180,8 @@ class Maker:
                     clip=motion.compose(model,before['name'],before['parts'],intent,
                                         lambda:self.active==token and not office.stop.is_set())
                 actor=next((p for p in office.people() if p['name']==before.get('designer')),None)
-                clip=self.rehearse(token,model,dict(before,motion=clip),actor,direction.strip() or clip['action'])
+                item=dict(before,motion=clip,libraryId=key)
+                clip=self.rehearse(token,model,item,actor,direction.strip() or clip['action'])
                 error=None
             except work.Blocked as e:error=str(e)
             except Exception:error='ยังสร้างท่าใหม่ไม่ได้ ลองเปลี่ยนสมองแล้วสร้างอีกครั้ง'
@@ -188,7 +191,7 @@ class Maker:
                 catalog=office.get('objects',{})
                 if catalog.get(key)!=before:error='ชิ้นงานเปลี่ยนไปแล้ว จึงยังไม่เปลี่ยนท่า'
                 if error:return office.emit('makerError',op='animateObject',text=error)
-                catalog[key].update(motion=clip,use='motion')
+                catalog[key].update(motion=clip,use='motion',parts=item['parts'])
                 office.set('objects',catalog)
                 office.state()
                 office.emit('makerSaved',op='animateObject',id=key)

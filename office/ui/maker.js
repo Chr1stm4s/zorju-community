@@ -65,7 +65,8 @@ function render(){
   const r=clip.review,report=document.createElement('div');
   report.className='rehearsed';
   report.textContent=(r.size!==(item.size||$('artSize').value)?'จะลองขนาดใหม่เมื่อเก็บเข้าคลัง':
-   '✓ ซ้อมผ่าน · '+r.attempts+' รอบ · ลอง '+r.tries+' แบบ · ตรวจ '+r.frames+' เฟรม'+
+   '✓ ซ้อมผ่าน · '+r.attempts+' รอบ · '+(r.reshaped?.length?'ปรับรูปทรง '+r.reshaped.length+' ชิ้น · ':'')+
+   'ตรวจ '+(r.checked||r.frames)+' เฟรม'+(r.fps?' ที่ '+r.fps+' fps':'')+
    (r.grips?' · สัมผัส '+r.grips+' จุด':'')+' · '+
    (r.vision?'AI ดูภาพ 2 มุมและตรวจระยะ':'ตรวจระยะ 3D เท่านั้น'));
   $('motionInfo').append(report)

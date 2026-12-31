@@ -37,6 +37,12 @@ function overlap(a,b){
  }
  return true
 }
+export function fitsHere(id,size,spec){
+ const part=items.get(id);
+ if(!part?.node.visible)return true;
+ const replacement={...part,extent:clearance(size,spec)};
+ return valid(replacement,part.position)
+}
 function valid(part,point){
  const a=footprint(part,point),[u,v]=a.axes;
  for(const i of [-1,1])for(const j of [-1,1]){
@@ -48,7 +54,7 @@ function valid(part,point){
   if(overlap(a,{x,z,axes:[[1,0,sx],[0,1,sz]]}))return false
  }
  for(const b of items.values()){
-  if(b===part||!b.node.visible)continue;
+  if(b.id===part.id||!b.node.visible)continue;
   if(overlap(a,footprint(b,b.position)))return false
  }
  return true

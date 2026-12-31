@@ -61,12 +61,24 @@ function canDecorate(){
   !document.querySelector('dialog[open]')&&$('autoDecor').checked
 }
 setInterval(()=>{if(canDecorate())send('decorTick')},45000);
+const trials=new Set();
 function receive(m){
+ if(m.event==='motionAbort'){trials.delete(m.token);return}
  if(m.event==='motionTrial'){
-  import('./rehearsal.js').then(mod=>mod.rehearse(m.item,m.actor)).then(result=>{
+  trials.add(m.token);
+  let last=performance.now();
+  const alive=frames=>{
+   if(!trials.has(m.token))return false;
+   if(performance.now()-last>3000){
+    send('motionResult',{token:m.token,progress:frames});last=performance.now()
+   }
+   return true
+  };
+  import('./rehearsal.js').then(mod=>mod.rehearse(m.item,m.actor,alive)).then(result=>{
+   if(!trials.delete(m.token))return;
    send('motionResult',{token:m.token,result});
    trialView(result)
-  }).catch(()=>send('motionResult',{token:m.token}));
+  }).catch(()=>{if(trials.delete(m.token))send('motionResult',{token:m.token})});
   return
  }
  if(m.event==='decorStatus')return makerEvent(m,send);

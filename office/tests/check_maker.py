@@ -9,8 +9,8 @@ import engine,maker,motion
 auto='--auto' in sys.argv
 shots=base/'build'/('making' if '--local' in sys.argv else 'making-fixture')
 if auto:shots=base/'build'/('living' if '--local' in sys.argv else 'using-fixture')
-if '--local' in sys.argv:shots=base/'build'/('auto820' if auto else 'studio820')
-if '--repair' in sys.argv:shots=base/'build'/'grip820'
+if '--local' in sys.argv:shots=base/'build'/('auto821' if auto else 'studio821')
+if '--repair' in sys.argv:shots=base/'build'/('grip821' if '--local' in sys.argv else 'shape-fixture')
 shots.mkdir(parents=True,exist_ok=True)
 def example_motion(model,name,parts,*args,feedback=''):
     if '--verify' in sys.argv:
@@ -33,6 +33,11 @@ with tempfile.TemporaryDirectory() as directory,sync_playwright() as api,context
         import rehearsal
         assert '--local' not in sys.argv
         cleanup.enter_context(patch.object(rehearsal,'see',return_value=None))
+        def choose(model,item,clip,measurements,issues,history,goal):
+            if '--repair' not in sys.argv:return dict(action='rewrite',lean=0)
+            if len(history)<13:return dict(action='stance',turn=1,distance=0,lean=0)
+            return dict(action='reshape',part=5,move=[0,-15,0],scale=[22,20,100],tilt=0,lean=0)
+        cleanup.enter_context(patch.object(rehearsal,'decide',side_effect=choose))
     events=[]
     def emit(event,**data):
         if event in ('motionProgress','decorStatus'):print(event,data,flush=True)
@@ -116,6 +121,14 @@ with tempfile.TemporaryDirectory() as directory,sync_playwright() as api,context
         report=item['motion']['review']
         print('passed',item['motion']['action'],report,flush=True)
         assert report['frames']>0 and not errors
+        if '--verify' in sys.argv:
+            assert report['attempts']>13 and report['reshaped']==[5] and item['parts'][5]!=original['parts'][5]
+            page.reload()
+            page.wait_for_selector('.label')
+            page.click('#settings')
+            page.click('#openMaker')
+            assert 'ปรับรูปทรง' in page.inner_text('#motionInfo')
+            print('shape repair and reload OK')
         (shots/'repaired.json').write_text(json.dumps(item),encoding='utf8')
         shot('rehearsed')
         browser.close()

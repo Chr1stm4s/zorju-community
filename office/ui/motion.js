@@ -36,24 +36,27 @@ function compile(clip){
  cache.set(clip,timeline);return timeline
 }
 export const duration=clip=>compile(clip).total/1000+1.2;
-// Include exact beats, independent part endpoints, a repeat seam and the release.
-// Long cycles use stratified samples instead of tying up the UI for playback time.
-export function trialTimes(clip){
- const {actor,joints,length,total}=compile(clip),end=total+700;
- const marks=new Set([-500,0,total,end]);
- const add=(time)=>marks.add(Math.min(end,time));
- for(const lane of [actor,...joints]){
-  const stride=Math.max(1,Math.ceil(lane.times.length/120));
-  for(let i=0;i<lane.times.length;i+=stride)add(lane.times[i]-.001);
-  add(lane.total)
+// Stream every 60 Hz tick and every key boundary (including repeated cycles).
+// A short press can start and finish between two ticks.
+export function* trialTimes(clip){
+ const {actor,joints,length}=compile(clip);
+ const beats=[...new Set([0,...actor.times,...joints.flatMap(j=>j.times)])].sort((a,b)=>a-b);
+ let frame=0,last=-1;
+ function* through(t){
+  while(frame/60<t){
+   const next=frame++/60;
+   if(next>last){last=next;yield next}
+  }
+  if(t>last){last=t;yield t}
  }
- for(let i=0;i<Math.min(length,12000);i+=50)add(i);
- for(let i=0;i<60;i++)add(length*i/60);
- if(total>length)for(let i=0;i<=20;i++)add(length+i*50);
- for(let t=0;t<=700;t+=50)add(total+t);
- const ordered=[...marks].sort((a,b)=>a-b);
- return ordered.filter((t,i)=>i===ordered.length-1||i%Math.ceil(ordered.length/520)===0)
-  .map(t=>.5+t/1000)
+ for(let cycle=0;cycle<clip.cycles;cycle++){
+  for(const beat of beats){
+   const t=.5+(cycle*length+beat)/1000;
+   if(beat)yield* through(t-.000001);
+   yield* through(t)
+  }
+ }
+ yield* through(duration(clip))
 }
 function interval(c,time,repeat,end){
  const {keys,times,initial}=c,last=keys.at(-1);

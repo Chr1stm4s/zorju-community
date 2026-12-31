@@ -1,6 +1,7 @@
 import {accessAngles,standOff,motionRadius,clearance,approach,stations,planSpot,startFloor,addPiece,finishFloor,blocked,couch,editing,layoutKey} from './layout.js';
 import {lightFrame,windowPane} from './climate.js';
-import {duration,perform,relax,resetJoint} from './motion.js';
+import {guardedPose} from './guard.js';
+import {duration,relax,resetJoint} from './motion.js';
 import {seated,furnishing,sculpture} from './solids.js';
 import {dress,dayNumber,deskStyle} from './wardrobe.js';
 import * as T from './three.module.js';
@@ -238,7 +239,12 @@ export function nameOffice(value,force=false){
  if(!content)redraw(null);
 }
 document.fonts.ready.then(()=>nameOffice(officeName,true));
-export function person(p,i,look,name,preview=false,traits=null){
+export function trialPerson(scene,actor){
+ const live=people.find(p=>p.name===actor?.name);
+ const traits=live?.signature?JSON.parse(live.signature):null;
+ return person(scene,live?.i??(Number(actor?.avatar)||0),live?.look??(Number(actor?.look)||0),'',true,traits)
+}
+function person(p,i,look,name,preview=false,traits=null){
  const style=traits||outfit(i,look),cut=style.hair,hat=style.accessory;
  const skin=skinTones[style.skin],hair=hairColors[style.tint],shirt=hues[look%8];
  const node=group(p,0,0,5.5),body=group(node,0,.89,0),head=group(body,0,.93,0),arms=[],legs=[],eyes=[];
@@ -626,7 +632,7 @@ export function sampleMotion(spec,actor){
  const start=performance.now()/1000;
  preview.userData.play=t=>{
   relax(rig);
-  perform(rig,item,spec.motion,(t-start)%duration(spec.motion));
+  guardedPose(rig,item,spec.motion,(t-start)%duration(spec.motion));
   rig.eyes.forEach(o=>o.scale.y=t%4.4<.115?.096:1)
  };
  return preview
@@ -714,7 +720,12 @@ function interact(a,visit,moving,t){
    a.node.position.set(visit.dest.x,0,visit.dest.z);
    a.node.rotation.y=visit.dest.r
   }
-  label.dataset.frame=perform(a,visit.part.item,clip,elapsed);
+  label.dataset.frame=guardedPose(a,visit.part.item,clip,elapsed);
+  if(visit.part.item.userData.guard.blocked){
+   visit.until=t;
+   label.textContent=a.name+' · ลองใช้และแก้ท่าในโรงประดิษฐ์';
+   return
+  }
   if(t>a.until){
    const text=a.name+' · '+clip.action;
    if(label.textContent!==text)label.textContent=text
