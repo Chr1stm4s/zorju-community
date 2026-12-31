@@ -60,6 +60,10 @@
 </div><button type="button" id="acceptBrain">ใช้เป็นสมองเริ่มต้น</button></dialog>
 <dialog id="maker" aria-labelledby="makerTitle">
 <div class="top"><h2 id="makerTitle">✦ โรงประดิษฐ์</h2><button id="exitMaker" aria-label="ปิด">×</button></div>
+<section id="decorPrefs">
+<label><input type="checkbox" id="autoDecor"> ให้ทีมคิดและจัดวางของเอง</label>
+<small id="decorNote" role="status"></small>
+</section>
 <div class="bench">
 <div>
 <div class="stage">
@@ -69,6 +73,10 @@
 </div>
 <small id="spinHelp">ลากที่ตัวอย่างเพื่อหมุนดูรอบชิ้นงาน</small>
 <label>คลังผลงานของฉัน<select id="artList"></select></label>
+<label id="usePanel" hidden>เมื่อพนักงานเดินมาที่ของชิ้นนี้<select id="objectUse">
+<option value="sit">นั่งพัก · ปรับฐานให้พอดีและเพิ่มเบาะ</option><option value="read">หยิบหนังสือมาอ่าน</option>
+<option value="water">รดน้ำต้นไม้</option><option value="drink">ชงเครื่องดื่ม</option>
+<option value="light">เปิดไฟ</option><option value="admire">แวะชมผลงาน</option></select></label>
 <div class="toolrow" id="artActions"><button id="placeArt">วางในห้อง</button><button id="giftArt">ตั้งบนโต๊ะ</button><button id="deleteArt">ลบ</button></div>
 </div>
 <div>

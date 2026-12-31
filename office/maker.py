@@ -112,7 +112,7 @@ class Maker:
             with office.lock:
                 if self.active!=token or office.stop.is_set():return
                 self.active=None
-                if 'parts' in result:self.draft=result
+                if 'parts' in result:self.draft=dict(result,brief=brief)
                 office.emit('made',**result)
                 if msg.get('voice'):
                     office.emit('say',name=actor['name'] if actor else 'Zorju',
@@ -136,7 +136,9 @@ class Maker:
                     name=msg.get('name','')
                     if not isinstance(name,str) or not 1<=len(name.strip())<=36 or not name.isprintable():raise ValueError()
                     if msg.get('size') not in ('small','medium','large'):raise ValueError()
-                    catalog[key]=dict(parts=self.draft['parts'],name=name.strip(),size=msg['size'])
+                    from habitat import action
+                    usage=action(dict(name=name+' '+self.draft.get('brief','')))
+                    catalog[key]=dict(parts=self.draft['parts'],name=name.strip(),size=msg['size'],use=usage,clearance=True)
                     office.set('objects',catalog)
                     self.draft=None
                 elif op=='dropObject':

@@ -35,6 +35,8 @@ function render(){
  $('makePage').hidden=desk;$('deskPage').hidden=!desk;
  $('makeTab').setAttribute('aria-pressed',String(!desk));$('deskTab').setAttribute('aria-pressed',String(desk));
  $('artActions').hidden=!art;
+ $('usePanel').hidden=desk||!art;
+ if(art)$('objectUse').value=art.use||'admire';
  $('keepArt').hidden=selected()!=='draft';
  $('placeArt').disabled=!!state.floorPlan?.[selected()];
  $('placeArt').textContent=$('placeArt').disabled?'อยู่ในห้องแล้ว':'วางในห้อง';
@@ -49,7 +51,7 @@ function render(){
  }else{
   const item=selected()==='draft'?preview:art;
   $('objectTag').textContent=item?(item.name||'แบบใหม่')+' · '+item.parts.length+' ชิ้นส่วน':'';
-  showObject(item?.parts)
+  showObject(item?.parts,null,art)
  }
 }
 function chooseDesk(){
@@ -103,10 +105,23 @@ $('deleteArt').onclick=()=>{
  if(confirm!==selected()){confirm=selected();$('deleteArt').textContent='ยืนยันลบ';notice('กดอีกครั้งเพื่อลบชิ้นนี้ถาวร');return}
  send('dropObject',{id:selected()})
 };
+$('autoDecor').onchange=()=>send('decorToggle',{enabled:$('autoDecor').checked});
+$('objectUse').onchange=()=>send('objectUse',{id:selected(),use:$('objectUse').value});
+function decorStatus(s){
+ $('autoDecor').checked=s?.enabled!==false;
+ $('decorNote').textContent=!$('autoDecor').checked?'ปิดการสร้างของอัตโนมัติ · ของเดิมยังใช้งานได้':
+ s?.note||'ใช้สมองในเครื่องเมื่อว่าง · วันละ 1 ชิ้น สูงสุด 4 ชิ้นในห้อง'
+}
 export function makerEvent(m,post){
  send=post;
  switch(m.event){
- case 'state':state=m;return;
+ case 'decorStatus':decorStatus(m);return;
+ case 'state':{
+  const before=state?.objects?.[selected()]?.use;
+  state=m;decorStatus(m.decor);
+  if(studio.open&&before!==state.objects?.[selected()]?.use)render();
+  return
+ }
  case 'making':
   busy=true;preview=null;refresh();notice('กำลังให้ '+m.model+' ออกแบบในเครื่อง');render();break;
  case 'made':

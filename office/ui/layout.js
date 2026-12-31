@@ -22,7 +22,7 @@ function orient(part,[x,z,turn]){
 export function addPiece(id,kind,node,x,z,r,seat=null,name='',extent=bounds[kind]){
  const part={id,node,kind,extent,base:r,seat,title:name||titles[id],origin:[x,z,0]};
  items.set(id,part);
- orient(part,part.origin)
+ orient(part,part.origin);return part
 }
 function footprint(part,[x,z,t]){
  const r=part.base+t*Math.PI/2,[a,b,offset]=part.extent,c=Math.cos(r),s=Math.sin(r);
@@ -80,6 +80,48 @@ export function blocked(x,z){
 export function couch(){
  const part=items.get('sofa'),r=part.node.rotation.y;
  return {x:part.position[0]+.36*Math.sin(r),z:part.position[1]+.36*Math.cos(r),r}
+}
+// Keep the front clear even for wide objects rotated against a wall.
+export function clearance(size,spec){
+ if(!spec.designer&&!spec.clearance&&spec.use!=='sit')return [Math.max(.25,size.x/2),Math.max(.25,size.z/2),0];
+ const half={small:.5,medium:.64,large:.85}[spec.size];
+ return [Math.max(half,size.x/2),Math.max(.5,size.z/2),0]
+}
+export function approach(p,angle=0){
+ const r=p.node.rotation.y+angle,s=Math.sin(r),c=Math.cos(r);
+ const offset=Math.max(...p.extent)+.43;
+ return {x:p.position[0]+s*offset,z:p.position[1]+c*offset,r:r+Math.PI}
+}
+export function stations(){
+ return Array.from(items.values()).filter(p=>p.node.visible&&p.spec)
+}
+export function planSpot(spec,size,canReach,occupied){
+ const part={id:'proposal',base:0,node:new T.Group(),extent:clearance(size,spec)};
+ const desk=Array.from(items.values()).find(p=>p.seat&&p.title==='โต๊ะ '+spec.designer);
+ const target={window:[-w*.6,-d+4],lounge:items.get('sofa').position,desk:desk?.position,entry:[0,d-2]}[spec.zone]||[0,0];
+ const candidates=[];
+ for(let j=0;j<650;j++){
+  const r=.54*Math.sqrt(j),x=Math.round((target[0]+r*Math.cos(j*2.4))*10)/10,z=Math.round((target[1]+r*Math.sin(j*2.4))*10)/10;
+  if(Math.abs(x)>w||Math.abs(z)>d||Math.abs(x)<1.1&&z>0)continue;
+  if(occupied.some(p=>Math.hypot(p.x-x,p.z-z)<Math.max(...part.extent)+.62))continue;
+  for(let k=0;k<4;k++){
+   const turn=[0,1,3,2][k],point=[x,z,turn];
+   if(!valid(part,point))continue;
+   orient(part,point);
+   const front=approach(part,spec.use==='sit'||turn?0:1.12);
+   candidates.push({point,front,cost:r+.46*k+.17*Math.hypot(front.x,front.z)})
+  }
+  if(candidates.length>=90)break
+ }
+ const others=stations().map(p=>approach(p,p.spec.use==='sit'||p.node.rotation.y?0:1.12));
+ items.set(part.id,part);
+ try{
+  for(const {point,front} of candidates.sort((a,b)=>a.cost-b.cost)){
+   orient(part,point);
+   if(canReach(front,others))return point
+  }
+ }finally{items.delete(part.id)}
+ return null
 }
 function hint(text){$('floorHint').textContent=text}
 function select(part){

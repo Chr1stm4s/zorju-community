@@ -25,6 +25,12 @@
 #maker #deskSummary{font-size:15px;background:#e6edd7;margin:12px 0}
 #maker #keepArt{padding-top:5px;border-top:1px solid #deceab}
 #maker #cancelMake{font-size:13px;padding:6px 9px}
+#decorPrefs{display:flex;align-items:center;flex-wrap:wrap;gap:6px 18px;margin:0 0 14px;background:#e5edda;padding:10px 14px}
+#decorPrefs label{flex:none;display:flex;align-items:center;gap:8px;margin:0}
+#decorPrefs small{flex:1;min-width:180px;color:#416451}
+#decorPrefs input{width:18px;height:18px;margin:0}
+#usePanel{margin:6px 0}
+.label[data-use]:not(.talk){background:#164b42;color:#fff4cf;border:1px solid #ffd898}
 #customPiece{max-width:155px}
 @media(max-width:970px){#floorTools>div+div{flex-wrap:wrap;width:95vw}#floorHint{width:100%;max-width:none;text-align:center}}
 @media(max-width:760px){.bench{gap:12px}#maker{padding:15px}.makerTabs button{font-size:13px;padding:6px 2px}#maker .makerPair{gap:4px}}

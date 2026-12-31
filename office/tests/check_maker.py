@@ -6,7 +6,9 @@ from playwright.sync_api import sync_playwright
 base=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(base))
 import engine,maker
+auto='--auto' in sys.argv
 shots=base/'build'/('making' if '--local' in sys.argv else 'making-fixture')
+if auto:shots=base/'build'/('living' if '--local' in sys.argv else 'using-fixture')
 shots.mkdir(parents=True,exist_ok=True)
 with tempfile.TemporaryDirectory() as directory,sync_playwright() as api,contextlib.ExitStack() as cleanup:
     events=[]
@@ -16,6 +18,8 @@ with tempfile.TemporaryDirectory() as directory,sync_playwright() as api,context
     office.available=['qwen3.5:9b']
     office.voices=Mock()
     office.recruit(dict(initial=True,office='บ้านใบไม้',name='ใบชา',look=0,avatar=1,model=office.available[0],skill='ออกแบบ',compute='local'))
+    if '--team' in sys.argv:
+        office.recruit(dict(name='มิน',look=1,avatar=2,model=office.available[0],skill='อ่าน',compute='local'))
     events.clear()
     browser=api.chromium.launch(channel='msedge',headless=True,args=['--enable-unsafe-swiftshader'])
     page=browser.new_page(viewport={'width':1324,'height':830})
@@ -33,6 +37,7 @@ with tempfile.TemporaryDirectory() as directory,sync_playwright() as api,context
     def command(m):
         op=m['op']
         if op in ('hello','refresh'):office.state()
+        elif op.startswith('decor') or op=='objectUse':office.dispatch(m)
         elif op in ('makeObject','storeObject','setDesk','layoutSave','dropObject'):office.dispatch(m)
         drain()
     page.expose_function('submitNative',command)
@@ -53,7 +58,86 @@ with tempfile.TemporaryDirectory() as directory,sync_playwright() as api,context
         print('preview',name,page.inner_text('#objectTag'),flush=True)
         page.click('#saveArt')
         page.wait_for_selector('#placeArt')
+    if auto:
+        if '--local' not in sys.argv:
+            import habitat
+            proposal=cleanup.enter_context(patch.object(habitat,'propose',return_value=dict(
+                use='light',name='ดาว',zone='desk',reason='อ่านหนังสือได้สบาย',brief='lamp')))
+            cleanup.enter_context(patch.object(maker,'design',return_value=[
+                dict(shape='cylinder',size=[10,32,10],center=[0,16,0],color='#c58c4a',tilt=0),
+                dict(shape='sphere',size=[24,21,24],center=[0,42,0],color='#fbcb65',tilt=0)]))
+        page.add_init_script("const periodic=window.setInterval;window.setInterval=(fn,ms,...args)=>periodic(fn,ms===45000?1500:ms,...args)")
     page.goto('https://office.zorju.invalid/')
+    if auto:
+        # Let the real browser timer initiate a proposal without any owner action.
+        end=time.time()+270
+        while not office.get('floorPlan') and time.time()<end:
+            page.wait_for_timeout(200)
+            drain()
+            if office.habitat.retry and not office.get('floorPlan'):
+                raise AssertionError(office.habitat.status())
+        key,item=next(iter(office.get('objects').items()))
+        print('automatic placement',item['name'],item['designer'],item['use'],item['zone'],
+              len(item['parts']),office.get('floorPlan')[key],flush=True)
+        def visit(action):
+            page.wait_for_selector('.label[data-use="'+action+'"]',timeout=32000)
+            assert page.locator('[data-furniture]').count()==1
+            page.wait_for_timeout(1700)
+            shot(action)
+            print('interaction OK',action,flush=True)
+        visit(item['use'])
+        if '--team' in sys.argv:
+            page.wait_for_selector('.label[data-use]:has-text("มิน")',timeout=38000)
+            assert page.locator('[data-furniture]').count()==1
+            assert not errors,errors
+            print('second employee took a turn')
+            if '--local' not in sys.argv:
+                for use,zone in [('sit','window'),('read','entry'),('water','lounge')]:
+                    proposal.return_value.update(use=use,zone=zone)
+                    office.set('decorDay','yesterday')
+                    office.habitat.retry=0
+                    count=len(office.get('floorPlan'))
+                    end=time.time()+15
+                    while time.time()<end and len(office.get('floorPlan'))==count:
+                        page.wait_for_timeout(200)
+                        drain()
+                    assert len(office.get('floorPlan'))==count+1,office.habitat.status()
+                assert [s['designer'] for s in office.get('objects').values()]==['ใบชา','มิน']*2
+                shot('four')
+                print('four days OK',list(office.get('floorPlan').values()))
+                assert not errors,errors
+            browser.close()
+            sys.exit(0)
+        office.emit('camera',near=True,name='ใบชา')
+        drain()
+        page.wait_for_timeout(1300)
+        shot('close')
+        page.click('#settings')
+        page.click('#openMaker')
+        shot('studio')
+        page.uncheck('#autoDecor')
+        page.wait_for_selector('#decorNote:has-text("ปิดการสร้าง")')
+        assert not office.get('autoDecor')
+        page.click('#exitMaker')
+        page.reload()
+        visit(item['use'])
+        if '--all' in sys.argv:
+            for use in ['sit','read','water','light','drink','admire']:
+                page.click('#settings')
+                page.click('#openMaker')
+                page.select_option('#objectUse',use)
+                assert office.get('objects')[key]['use']==use
+                page.click('#exitMaker')
+                page.reload()
+                visit(use)
+        office.sql("INSERT INTO jobs(staff,brief,kind,state,detail) VALUES('ใบชา','test','text','run','test')")
+        office.state()
+        drain()
+        page.wait_for_selector('.label[data-use]',state='detached')
+        assert not errors,errors
+        print('job interruption OK')
+        browser.close()
+        sys.exit(0)
     page.click('#settings')
     page.click('#openMaker')
     if '--local' in sys.argv:

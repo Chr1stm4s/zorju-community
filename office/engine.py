@@ -12,7 +12,7 @@ def summary(x):
     parts=re.split(r'[\n.!?]+',x)
     return ' · '.join(v.strip() for v in parts if v.strip())[:160]
 
-import maker,life,atelier,model_store,handoff,sheets,forms,activity_view
+import habitat,maker,life,atelier,model_store,handoff,sheets,forms,activity_view
 
 class Office:
     def __init__(self,path,emit):
@@ -25,6 +25,7 @@ class Office:
         self.stylist=atelier.Stylist(self)
         self.life=life.Life(self)
         self.maker=maker.Maker(self)
+        self.habitat=habitat.Habitat(self)
         self.lock=threading.RLock()
         self.db=sqlite3.connect(path/'office.db',check_same_thread=False,isolation_level=None)
         self.db.row_factory=sqlite3.Row
@@ -99,7 +100,7 @@ class Office:
         hints=' '.join(labels)[:220]
         if self.get('hints','')!=hints:self.set('hints',hints)
         self.emit('state',prefs=self.profile(),people=self.people(),
-            objects=self.get('objects',{}),deskArt=self.get('deskArt',{}),
+            decor=self.habitat.status(),objects={k:dict(v,use=habitat.action(v)) for k,v in self.get('objects',{}).items()},deskArt=self.get('deskArt',{}),
             floorPlan=self.get('floorPlan',{}),atmosphere=self.get('atmosphere',{}),dressModes=self.get('dressModes',{}),
             roomStyle=self.get('roomStyle'),wardrobe=self.get('wardrobe',{}),stylist=atelier.smallest(self.available),crew=self.roster.view(),tools=built,packages=self.rack.status(),free_tools=free,windows_apps=native,form=self.get('last_form'),jobs=[
             {k:v for k,v in j.items() if k not in ('brief','file')}|{'hasFile':bool(j['file'])} for j in self.jobs()],
@@ -767,6 +768,7 @@ class Office:
             self.state()
             j=self.job()
             if j and j['file']:self.preview(j,True)
+        elif action in ('decorTick','decorPlace','decorToggle','objectUse'):self.habitat.dispatch(m)
         elif action in ('makeObject','cancelObject','storeObject','dropObject','setDesk'):self.maker.dispatch(m)
         elif action in ('layoutSave','skySave','weather','gallery','shareDesign'):self.life.dispatch(m)
         elif action=='styleSave':atelier.save(self,m)

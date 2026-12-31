@@ -32,6 +32,20 @@ export function sculpture(parts,limit){
  mesh.userData.keep=true;mesh.userData.size=size;
  return mesh
 }
+// Scale any generated stool base to the rig's hip height and add a usable padded top.
+export function furnishing(spec,preview=false){
+ const seat=spec.use==='sit';
+ const mesh=sculpture(spec.parts,seat?1.1:preview?2.12:{small:.82,medium:1.56,large:2.5}[spec.size]);
+ if(!seat)return mesh;
+ const size=mesh.userData.size;
+ const width={small:1,medium:1.28,large:1.7}[spec.size]||1.28;
+ mesh.geometry.scale(width*.9/size.x,.54/size.y,.9/size.z);
+ const pad=sculpture([{shape:'round',color:spec.parts.at(-1).color,size:[width,.164,1],tilt:0,center:[0,0,0]}],width);
+ pad.position.y=.54;mesh.add(pad);
+ size.set(width,.704,1);
+ if(preview){mesh.scale.setScalar(2.12/width);size.multiplyScalar(2.12/width)}
+ return mesh
+}
 let renderer,stage,cam,pivot,work,drag,frame,previous;
 function draw(ms){
  if(!$('maker').open||!work){frame=null;return}
@@ -41,7 +55,7 @@ function draw(ms){
  previous=ms;renderer.render(stage,cam)
 }
 const $=id=>document.getElementById(id);
-export function showObject(parts,desk=null){
+export function showObject(parts,desk=null,spec=null){
  const canvas=$('turntable');
  if(work){
   work.removeFromParent();
@@ -62,7 +76,7 @@ export function showObject(parts,desk=null){
   canvas.onpointermove=e=>{if(drag)pivot.rotation.y=drag.r+(e.clientX-drag.x)*.018};
   canvas.onlostpointercapture=()=>{drag=null;pivot.userData.rest=performance.now()+3500}
  }
- work=desk||sculpture(parts,2.12);
+ work=desk||(spec?furnishing(spec,true):sculpture(parts,2.12));
  pivot.add(work);pivot.rotation.y=-.48;pivot.userData.rest=performance.now()+1800;
  cam.position.set(0,work.userData.size.y*.47+2.1,7);cam.lookAt(0,work.userData.size.y*.47,0);
  if(!frame){previous=0;frame=requestAnimationFrame(draw)}

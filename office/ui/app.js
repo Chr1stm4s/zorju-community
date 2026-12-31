@@ -1,6 +1,6 @@
 import {openMaker,makerEvent} from './maker.js';
 import {initFloor,layoutSaved,editing} from './layout.js';
-import {rebuild} from './room.js';
+import {rebuild,findSpace} from './room.js';
 import {initClimate,openClimate,climateState,weather,skySaved} from './climate.js';
 import {galleryEvent} from './workshop.js';
 import {modelEvent,openPicker} from './models.js';
@@ -56,7 +56,21 @@ $('setup').onsubmit=e=>{
 $('dismiss').onclick=()=>$('preview').close();$('preview').onclose=()=>{if(!$('preview').open)$('content').replaceChildren()};
 window.onkeydown=e=>{if(e.ctrlKey&&e.key===','){e.preventDefault();prefs()}};
 $('getBrain').onclick=()=>openPicker('library',state.models,$('model').value,send,()=>{});
+function canDecorate(){
+ return state?.people.length&&state.models.length&&!document.hidden&&!replaying()&&!editing()&&
+  !document.querySelector('dialog[open]')&&$('autoDecor').checked
+}
+setInterval(()=>{if(canDecorate())send('decorTick')},45000);
 function receive(m){
+ if(m.event==='decorStatus')return makerEvent(m,send);
+ if(m.event==='findSpace'){
+  if(!canDecorate())return send('decorPlace',{token:m.token,later:true});
+  return send('decorPlace',{token:m.token,point:findSpace(m.item)})
+ }
+ if(m.event==='decorPlaced'){
+  if(!replaying())speak(m.name,m.text);
+  return
+ }
  if(m.event==='state')makerEvent(m,send);
  if(['making','made','makerError','makerSaved'].includes(m.event))return makerEvent(m,send);
  if(m.event==='catalog'||m.event==='download')return modelEvent(m);

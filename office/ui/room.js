@@ -1,6 +1,6 @@
-import {startFloor,addPiece,finishFloor,blocked,couch,editing,layoutKey} from './layout.js';
+import {clearance,approach,stations,planSpot,startFloor,addPiece,finishFloor,blocked,couch,editing,layoutKey} from './layout.js';
 import {lightFrame,windowPane} from './climate.js';
-import {sculpture} from './solids.js';
+import {furnishing,sculpture} from './solids.js';
 import {dress,dayNumber,deskStyle} from './wardrobe.js';
 import * as T from './three.module.js';
 import {RoundedBoxGeometry} from './RoundedBoxGeometry.js';
@@ -183,8 +183,10 @@ function desk(p,x,z,r,i,actor,art=latest.objects?.[latest.deskArt?.[actor.id]]){
   }
   if(!art)cup(g,-side*.958,1.16,.48,c)
  }
+ let deskLight=null;
  if(art){
   const item=sculpture(art.parts,.585);
+  if(art.use==='light')deskLight=item;
   item.position.set(-side*.96,1.16,.65);item.rotation.y=pi;g.add(item)
  }
  const seat=group(g,0,0,-.44);
@@ -193,7 +195,7 @@ function desk(p,x,z,r,i,actor,art=latest.objects?.[latest.deskArt?.[actor.id]]){
  box(leg,black,0,0,.22,.06,.07,.49);ball(leg,black,0,-.045,.44,.07)}
  box(seat,c,0,.616,0,.85,.18,.73,.075);
  box(seat,c,0,1.03,-.33,.83,.92,.19,.09).rotation.x=-.1;
- return {x:x-.44*sin(r),z:z-.44*cos(r),r,cx:x,cz:z,screen}
+ return {x:x-.44*sin(r),z:z-.44*cos(r),r,cx:x,cz:z,screen,deskLight}
 }
 function books(p,x,z,r){
  const g=group(p,x,0,z,r);shade(g,0,0,4,1.4);
@@ -342,7 +344,12 @@ function person(p,i,look,name,preview=false,traits=null){
   box(page,cream,0,.012,-.035,.29,.357,.029,.012)
  }
  book.rotation.x=.48;book.visible=false;
- return {node,body,arms,legs,eyes,head,label,name,i,look,book,goal:null,phase:i*12,last:0,walking:true,until:0,pose:0}
+ const mug=group(body);cup(mug,0,0,0,0xff9556);mug.visible=false;
+ const can=group(body,.085,.36,.56);can.visible=false;
+ cyl(can,0x3caaa1,0,0,0,.17,.27);
+ cyl(can,0x478f86,.07,.06,.24,.042,.34).rotation.x=1.23;
+ const drops=Array.from({length:5},()=>{const b=ball(node,0x6acaff,0,0,0,.028,.06,.028);b.visible=false;return b});
+ return {node,body,arms,legs,eyes,head,label,name,i,look,book,mug,can,drops,goal:null,phase:i*12,last:0,walking:true,until:0,pose:0}
 }
 function collectible(id){
  const g=group(world);
@@ -486,10 +493,11 @@ function room(count,staff){
  }
  for(const id of ['cat','globe','cup'])collectible(id);
  for(const [id,spec] of Object.entries(latest.objects||{})){
-  const node=group(world),item=sculpture(spec.parts,{small:.82,medium:1.56,large:2.5}[spec.size]);
+  const node=group(world),item=furnishing(spec);
   const size=item.userData.size;
   node.add(item);shade(node,0,0,size.x*1.5,size.z*1.5);
-  addPiece(id,'souvenir',node,0,0,0,null,spec.name,[Math.max(.25,size.x/2),Math.max(.25,size.z/2),0])
+  const part=addPiece(id,'souvenir',node,0,0,0,null,spec.name,clearance(size,spec));
+  Object.assign(part,{item,spec})
  }
  for(let i of [-1,1]){
  plant(p,i*2.46,.04,d-.26,.9);
@@ -536,7 +544,7 @@ function passable(x,z){
  }
  return true
 }
-function route(pos,dest){
+function route(pos,dest,strict=false){
  const cell=.25,key=(x,z)=>x*65536+z;
  const start={x:Math.round(pos.x/cell),z:Math.round(Math.min(pos.z,depth-.16)/cell),cost:0};
  const tx=dest.x/cell,tz=dest.z/cell,open=[start],seen=new Set();
@@ -557,9 +565,139 @@ function route(pos,dest){
    open.push({x,z,cost,previous:n,f:cost+1.15*Math.hypot(x-tx,z-tz)})
   }
  }
+ if(strict&&min>=1.4)return null;
  const path=[dest];
  for(let n=best;n.previous;n=n.previous)path.push({x:n.x*cell,z:n.z*cell});
  return path.reverse()
+}
+// An interaction owns a single station until work resumes or the employee leaves.
+const verbs={sit:'นั่งพัก',read:'เลือกหนังสือ',water:'รดน้ำ',drink:'ชงเครื่องดื่ม',light:'เปิดไฟ',admire:'ชมผลงาน'};
+const warm=new T.PointLight(0xffbc63,0,4.2,1.5);
+scene.add(warm);
+function illuminate(item){
+ if(!item)return;
+ if(item.material.userData.roomOnly){item.material.emissiveIntensity=.48;return}
+ item.material=item.material.clone();
+ item.material.userData.roomOnly=true;
+ item.material.emissive.set(0xffb04b);item.material.emissiveIntensity=.48
+}
+export function findSpace(spec){
+ const test=furnishing(spec),size=test.userData.size;
+ test.traverse(o=>o.geometry?.dispose());
+ const start={x:0,z:depth-.4};
+ // One flood fill checks the proposed front, all work desks and other accessible furniture.
+ function reachable(front,others){
+  if(!passable(front.x,front.z))return false;
+  const targets=[front,...seats,...others].map(p=>[p.x*4,p.z*4]);
+  const queue=[[0,Math.round(start.z*4)]],seen=new Set();
+  for(let i=0;i<queue.length;i++){
+   const [x,z]=queue[i];
+   for(let j=targets.length-1;j>=0;j--){
+    const [u,v]=targets[j];if((x-u)**2+(z-v)**2<1.95)targets.splice(j,1)
+   }
+   if(!targets.length)return true;
+   for(const [a,b] of [[x+1,z],[x-1,z],[x,z+1],[x,z-1]]){
+    const key=a*65536+b;if(seen.has(key))continue;
+    seen.add(key);
+    if(passable(a/4,b/4))queue.push([a,b])
+   }
+  }
+  return false
+ }
+ return planSpot(spec,size,reachable,people.map(a=>a.node.position))
+}
+function outing(a,i,t,working){
+ if(a.visit&&(working||editing()||preview||t>a.visit.until)){
+  const {part,use,started}=a.visit;
+  if(started&&use==='light'){part.item.material.emissiveIntensity=0;warm.intensity=0}
+  if(started&&use==='water')part.item.scale.y=1
+ }
+ if(working||editing()||preview){
+  a.visit=null;a.nextVisit=t+2;return null
+ }
+ if(a.visit&&t>a.visit.until){
+  a.visit=null;a.nextVisit=t+12
+ }
+ if(!a.visit&&t>=(a.nextVisit||0)){
+  a.nextVisit=t+5;
+  const options=stations().filter(p=>!people.some(b=>b.visit?.part===p));
+  options.sort((p,q)=>Number(q.spec.designer===a.name)-Number(p.spec.designer===a.name));
+  for(let n=0;n<options.length;n++){
+   const part=options[((a.visits||0)+n)%options.length],use=part.spec.use;
+   const angles=use==='sit'?[0]:part.node.rotation.y===0?[1.12,-1.12,0]:[0,.8,-.8];
+   let front,path;
+   for(const angle of angles){
+    front=approach(part,angle);
+    if(!passable(front.x,front.z)||people.some(b=>b!==a&&b.visit&&Math.hypot(b.visit.dest.x-front.x,b.visit.dest.z-front.z)<.98))continue;
+    path=route(a.node.position,front,true);
+    if(path)break
+   }
+   if(!path)continue;
+   const dest=use==='sit'?{x:part.position[0],z:part.position[1],r:part.node.rotation.y}:front;
+   if(use==='sit')path.push(dest);
+   a.path=path;a.goal={...dest};a.visits=(a.visits||0)+1;
+   a.visit={part,use,front,dest,until:t+26};
+   break
+  }
+ }
+ return a.visit
+}
+function interact(a,visit,moving,t){
+ const use=visit&&!moving?visit.use:'';
+ const elapsed=use?t-(visit.arrival??=t):0;
+ if(use&&!visit.started){
+  visit.started=true;visit.until=t+10;
+  if(use==='sit')a.exit=visit.front;
+  if(use==='light'){
+   illuminate(visit.part.item);
+   warm.position.set(visit.dest.x,visit.part.item.userData.size.y*.8,visit.dest.z);
+   warm.intensity=2.1
+  }
+ }
+ const label=a.label;
+ if((label.dataset.use||'')!==use){
+  if(use){
+   label.dataset.use=use;label.dataset.furniture=visit.part.id;
+   label.title=visit.part.spec.name
+  }else{
+   delete label.dataset.use;delete label.dataset.furniture;label.title=''
+  }
+ }
+ const reading=use==='read'&&elapsed>1;
+ const pouring=use==='water'&&elapsed>.45;
+ const sipping=use==='drink'&&elapsed>1.1;
+ a.mug.visible=sipping;a.can.visible=pouring;
+ if(pouring){
+  visit.part.item.scale.y=1+.045*Math.min(1,elapsed/2)*Math.abs(sin(elapsed*2));
+  a.can.rotation.x=.22+.12*sin(elapsed*3);
+  a.drops.forEach((drop,j)=>{
+   const f=(elapsed*1.6+j/5)%1;
+   drop.position.set(.15+.035*sin(j*4),1.38-f*.7,.92+f*.18)
+  })
+ }
+ a.drops.forEach(drop=>drop.visible=pouring);
+ if(sipping){
+  const up=.5+.5*sin(elapsed*2.1);
+  a.mug.position.set(.16,.16+up*.34,.64-up*.1);
+  a.mug.rotation.x=-up*.45
+ }
+ if(use&&use!=='sit'){
+  a.head.rotation.x=reading?.29:pouring?.27:.13+.07*sin(t*2);
+  a.arms.forEach((arm,j)=>{
+   if(reading)arm.rotation.x=-1.22+.04*sin(t*3+j);
+   else if(sipping)arm.rotation.x=-1.24-.45*(1+sin(elapsed*2.1));
+   else if(pouring)arm.rotation.x=-1.54+.09*sin(t*3);
+   else if(use==='admire')arm.rotation.x=-.39+.18*sin(t*2+j);
+   else if(elapsed<1.2)arm.rotation.x=-1.38*sin(elapsed*2.55);
+   else arm.rotation.x=-.34;
+   if(reading||sipping||pouring)arm.rotation.z=(1-2*j)*.18
+  })
+ }
+ if(use&&t>a.until){
+  const phrase=reading?'อ่านหนังสือ':sipping?'จิบเครื่องดื่ม':use==='light'&&elapsed>1.5?'พักใต้แสงไฟ':verbs[use];
+  const text=a.name+' · '+phrase;
+  if(label.textContent!==text)label.textContent=text
+ }
 }
 function disposeOne(a){a.node.removeFromParent();a.label.remove()}
 function atWork(d,ticket){
@@ -589,12 +727,13 @@ export function sync(state){
  nameOffice(state.prefs.office||'');
  focus=state.focus;
  const choice=preview||state.roomStyle||roomPreset(0);
- const styles=JSON.stringify([choice,layoutKey(state),Object.keys(state.objects||{}),state.deskArt,state.people.map(p=>[p.id,deskStyle(p,state.dressModes?.[p.id])])]);
+ const styles=JSON.stringify([choice,layoutKey(state),Object.entries(state.objects||{}).map(([id,item])=>[id,item.use]),state.deskArt,state.people.map(p=>[p.id,deskStyle(p,state.dressModes?.[p.id])])]);
  if(num!==all.length||styles!==decor){
    setTheme(choice);nameOffice(officeName,true);
    decor=styles;room(all.length,state.people);num=all.length;
    people.splice(num).forEach(disposeOne);
-   for(const a of people){world.add(a.node);a.goal=null}
+   warm.intensity=0;
+   for(const a of people){world.add(a.node);a.goal=a.visit=a.exit=null;a.nextVisit=0;a.visits=0}
  }
  all.forEach((agent,i)=>{
  let a=people[i];
@@ -644,7 +783,9 @@ function tick(ms){
  people.forEach((a,i)=>{
  let dest,seat=false;
  const cycle=Math.floor((t+i*4.8)/14)%4,working=a.work||a.queued;
+ const visit=outing(a,i,t,working);
  if(working){dest=seats[i];seat=true}
+ else if(visit){dest=visit.dest;seat=visit.use==='sit'}
  else if(cycle===1&&i===0){dest=couch();seat=true}
  else if(cycle===2&&i===1)dest={x:roomW-2.13,z:2.69,r:2.29}
  else if(i===0&&cycle===3)dest={x:.45,z:1,r:-.51};
@@ -658,13 +799,21 @@ function tick(ms){
  }
  let pos=a.node.position;
  if(!a.goal||a.goal.x!==dest.x||a.goal.z!==dest.z){
-    a.path=route(pos,dest);a.goal={x:dest.x,z:dest.z}
+    a.path=a.exit?[a.exit,...route(a.exit,dest)]:route(pos,dest);a.exit=null;a.goal={x:dest.x,z:dest.z}
  }
  while(a.path.length>1&&Math.hypot(a.path[0].x-pos.x,a.path[0].z-pos.z)<.087)a.path.shift();
  let dx=a.path[0].x-pos.x,dz=a.path[0].z-pos.z,dist=Math.hypot(dx,dz);
  const moving=dist>.045;
+ const taskLight=seats[i].deskLight;
+ if(taskLight){
+  if(working&&!moving)illuminate(taskLight);
+  else if(taskLight.material.userData.roomOnly)taskLight.material.emissiveIntensity=0
+ }
  let angle=moving?Math.atan2(dx,dz):dest.r;
- if(!moving&&a.until>t&&!working)angle=.2;
+ if(!moving&&!working){
+  if(!visit&&a.until>t)angle=.2;
+  if(visit&&t-visit.arrival>1.25&&['read','drink','light','admire'].includes(visit.use))angle=sin(dest.r)*.56
+ }
  let da=angle-a.node.rotation.y;
  a.node.rotation.y+=Math.atan2(sin(da),cos(da))*Math.min(1,dt*8);
  if(moving){
@@ -675,7 +824,7 @@ function tick(ms){
  let wave=moving?sin(a.phase):0,sit=a.pose;
  a.body.position.y=.902-.122*sit+.036*Math.abs(wave)+.011*sin(t*2.8+i);
  a.body.rotation.x=sit*.1;
- a.book.visible=!moving&&!working&&(a.likesBooks||cycle===3);
+ a.book.visible=!moving&&!working&&(visit?visit.use==='read'&&t-visit.arrival>1:a.likesBooks||cycle===3);
  a.head.rotation.y=.14*sin(t*1.35+i);a.head.rotation.x=.08*sin(t+i)+.09*sit;
  a.legs.forEach((leg,j)=>{
  let swing=(1-2*j)*wave;
@@ -687,8 +836,9 @@ function tick(ms){
  let label=a.label;
  if(t>a.until){
  label.classList.remove('talk');
- if(label.textContent!==a.name)label.textContent=a.name
+ if((!visit||moving)&&label.textContent!==a.name)label.textContent=a.name
  }
+ interact(a,visit,moving,t);
  let q=tmp.copy(pos);q.y=2.83-sit*.12;q.project(camera);
  label.style.left=(q.x+1)*50+'%';label.style.top=(1-q.y)*50+'%';
  label.style.visibility=Math.abs(q.x)<.96&&Math.abs(q.y)<.91?'visible':'hidden';
